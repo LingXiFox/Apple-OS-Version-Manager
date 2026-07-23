@@ -1,0 +1,53 @@
+{
+  "count": 277,
+  "sample": [
+    {
+      "name": "iPhone 2G",
+      "identifier": "iPhone1,1",
+      "boards": [
+        {
+          "boardconfig": "m68ap",
+          "platform": "s5l8900x",
+          "cpid": 35072,
+          "bdid": 0
+        }
+      ],
+      "boardconfig": "m68ap",
+      "platform": "s5l8900x",
+      "cpid": 35072,
+      "bdid": 0
+    },
+    {
+      "name": "iPhone 3G",
+      "identifier": "iPhone1,2",
+      "boards": [
+        {
+          "boardconfig": "n82ap",
+          "platform": "s5l8900x",
+          "cpid": 35072,
+          "bdid": 4
+        }
+      ],
+      "boardconfig": "n82ap",
+      "platform": "s5l8900x",
+      "cpid": 35072,
+      "bdid": 4
+    },
+    {
+      "name": "iPhone 3GS",
+      "identifier": "iPhone2,1",
+      "boards": [
+        {
+          "boardconfig": "n88ap",
+          "platform": "s5l8920x",
+          "cpid": 35104,
+          "bdid": 0
+        }
+      ],
+      "boardconfig": "n88ap",
+      "platform": "s5l8920x",
+      "cpid": 35104,
+      "bdid": 0
+    }
+  ]
+}

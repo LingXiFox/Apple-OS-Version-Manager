@@ -1,0 +1,33 @@
+{
+  "count": 151,
+  "signed_sample": [
+    {
+      "identifier": "iPhone16,2",
+      "version": "26.5.2",
+      "buildid": "23F84",
+      "sha1sum": "0fc38bdc9d1b6932244baa5ccb35fafeacc30580",
+      "md5sum": "9b92ac1a3aaa0d5ffc91ef0c19ee3087",
+      "sha256sum": "0ba0b50669f7afef2abfeddfefb62b81003d7b061848dd87f94b5c0cd36c1f5a",
+      "filesize": 11118229361,
+      "url": "https://updates.cdn-apple.com/2026SpringFCS/fullrestores/140-25846/E33055CC-DD4A-4B7F-AD98-26A7342A751A/iPhone16,2_26.5.2_23F84_Restore.ipsw",
+      "releasedate": "2026-06-29T17:41:23Z",
+      "uploaddate": "2026-06-25T21:48:19Z",
+      "signed": true
+    }
+  ],
+  "unsigned_sample": [
+    {
+      "identifier": "VirtualMac2,1",
+      "version": "26.5.2",
+      "buildid": "25F84",
+      "sha1sum": "a6dec8ec379533876d8ceea3d82ce482034e24ae",
+      "md5sum": "81027e4572ce09b21f99418d8c39c5bc",
+      "sha256sum": "065abd295a1a456a46c1155217eab92ee95816520ec9aeed83f249f074f68a04",
+      "filesize": 19769902281,
+      "url": "https://updates.cdn-apple.com/2026SpringFCS/fullrestores/140-24263/B95838F0-6815-4F0B-A039-156526C081AD/UniversalMac_26.5.2_25F84_Restore.ipsw",
+      "releasedate": "2026-06-29T17:37:37Z",
+      "uploaddate": "2026-06-25T14:41:06Z",
+      "signed": false
+    }
+  ]
+}

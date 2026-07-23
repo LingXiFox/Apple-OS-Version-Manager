@@ -1,0 +1,121 @@
+{
+  "probed_at": "2026-07-23T12:38:52.322864+00:00",
+  "user_agent": "AppleOSVersionManager/0.1 (P0-Probe; +local-dev)",
+  "passed": 12,
+  "total": 12,
+  "checks": [
+    {
+      "name": "appledb.release",
+      "ok": true,
+      "version": "18.7.1",
+      "size_ipsw": 8848411975,
+      "cache_control": "max-age=14400",
+      "cors": "*"
+    },
+    {
+      "name": "appledb.beta",
+      "ok": true,
+      "version": "27.0 beta 4",
+      "beta": true
+    },
+    {
+      "name": "appledb.rc",
+      "ok": true,
+      "version": "26.5 RC 2",
+      "uniqueBuild": "23F77-RC",
+      "key": "iOS;23F77-RC"
+    },
+    {
+      "name": "appledb.bsi",
+      "ok": true,
+      "version": "26.3.1 (a)",
+      "bsi": true,
+      "source_types": [
+        "ota"
+      ]
+    },
+    {
+      "name": "appledb.ios_index",
+      "ok": true,
+      "count": 2303,
+      "head": [
+        "iOS;23D770890b",
+        "iOS;23D770890v",
+        "iOS;23D771330a",
+        "iPadOS;23D770890b",
+        "iPadOS;23D770890v"
+      ],
+      "tail": [
+        "iPadOS;22H217-RC",
+        "iPadOS;22H311-RC",
+        "iPadOS;22H333-RC",
+        "iPadOS;22H355-RC",
+        "iPadOS;23F77-RC"
+      ],
+      "ios_count": 1679,
+      "ipados_count": 547,
+      "rc_suffix_count": 130,
+      "note": "index may include non-iOS keys; always filter by record.osStr"
+    },
+    {
+      "name": "ipswme.by_version",
+      "ok": true,
+      "count": 151,
+      "buildid": "23F84",
+      "has_url": true,
+      "has_filesize": true,
+      "releasedate": "2026-06-29T17:41:23Z",
+      "signed_true_exists": true
+    },
+    {
+      "name": "ipswme.beta_404",
+      "ok": true,
+      "status": 404
+    },
+    {
+      "name": "ipswme.releases",
+      "ok": true,
+      "days": 517
+    },
+    {
+      "name": "ipswme.timeline_rss",
+      "ok": true,
+      "bytes": 422363
+    },
+    {
+      "name": "ipswme.devices",
+      "ok": true,
+      "count": 277
+    },
+    {
+      "name": "gdmf.pmv",
+      "ok": true,
+      "via": "curl (urllib: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1143)>)",
+      "platforms": [
+        "iOS",
+        "macOS",
+        "visionOS"
+      ],
+      "bsi_ios": 1,
+      "bsi_extra": "(a)"
+    },
+    {
+      "name": "dev.rss",
+      "ok": true,
+      "sample_titles": [
+        "TestFlight Update",
+        "TestFlight 4.3",
+        "Xcode 27 beta 4 (27A5228h)",
+        "visionOS 27.0 beta 4 (24M5326g)",
+        "watchOS 27.0 beta 4 (24R5325h)",
+        "iOS 27.0 beta 4 (24A5390f)"
+      ],
+      "os_beta_like": [
+        "visionOS 27.0 beta 4 (24M5326g)",
+        "watchOS 27.0 beta 4 (24R5325h)",
+        "iOS 27.0 beta 4 (24A5390f)",
+        "iPadOS 27.0 beta 4 (24A5390f)"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "count": 2303,
+  "head": [
+    "iOS;23D770890b",
+    "iOS;23D770890v",
+    "iOS;23D771330a",
+    "iPadOS;23D770890b",
+    "iPadOS;23D770890v"
+  ],
+  "tail": [
+    "iPadOS;22H217-RC",
+    "iPadOS;22H311-RC",
+    "iPadOS;22H333-RC",
+    "iPadOS;22H355-RC",
+    "iPadOS;23F77-RC"
+  ],
+  "ios_count": 1679,
+  "ipados_count": 547,
+  "rc_suffix_count": 130
+}

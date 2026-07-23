@@ -1,0 +1,90 @@
+{
+  "osStr": "iOS",
+  "version": "26.3.1 (a)",
+  "build": "23D771330a",
+  "uniqueBuild": "23D771330a",
+  "key": "iOS;23D771330a",
+  "released": "2026-03-17",
+  "beta": false,
+  "rc": false,
+  "rsr": null,
+  "bsi": true,
+  "signed": [],
+  "releaseNotes": null,
+  "securityNotes": "https://support.apple.com/126604",
+  "deviceMap_count": 31,
+  "sources_summary": [
+    {
+      "type": "ota",
+      "size": 27787264,
+      "link_keys": [
+        "url",
+        "decryptionKey",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026WinterFCS/mobileassets/047-84205/D9EFF816-3766-4B80-BFF3-299E53FFA",
+      "has_decryptionKey": true
+    },
+    {
+      "type": "ota",
+      "size": 27787264,
+      "link_keys": [
+        "url",
+        "decryptionKey",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026WinterFCS/mobileassets/047-84212/CD15A215-AD13-450A-A695-44AF7E005",
+      "has_decryptionKey": true
+    },
+    {
+      "type": "ota",
+      "size": 27787264,
+      "link_keys": [
+        "url",
+        "decryptionKey",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026WinterFCS/mobileassets/047-84191/5C7D73AB-6646-4FD8-BE7F-707E0FC8A",
+      "has_decryptionKey": true
+    },
+    {
+      "type": "ota",
+      "size": 27262976,
+      "link_keys": [
+        "url",
+        "decryptionKey",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026WinterFCS/mobileassets/047-84157/CC524985-AC01-4035-BD15-A20326436",
+      "has_decryptionKey": true
+    },
+    {
+      "type": "ota",
+      "size": 27787264,
+      "link_keys": [
+        "url",
+        "decryptionKey",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026WinterFCS/mobileassets/047-84217/5C41C23A-E3ED-4A55-AE74-0E9B91CA6",
+      "has_decryptionKey": true
+    },
+    {
+      "type": "ota",
+      "size": 26738688,
+      "link_keys": [
+        "url",
+        "decryptionKey",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026WinterFCS/mobileassets/047-84194/83B07F68-5BC1-4FB5-AE6B-7572369E6",
+      "has_decryptionKey": true
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "osStr": "iOS",
+  "version": "18.7.1",
+  "build": "22H31",
+  "uniqueBuild": "22H31",
+  "key": "iOS;22H31",
+  "released": "2025-09-29",
+  "beta": false,
+  "rc": false,
+  "rsr": null,
+  "bsi": null,
+  "signed": [],
+  "releaseNotes": "https://support.apple.com/121161#a1871",
+  "securityNotes": "https://support.apple.com/125327",
+  "deviceMap_count": 30,
+  "sources_summary": [
+    {
+      "type": "ipsw",
+      "size": 8848411975,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2025FallFCS/fullrestores/093-54870/4096CD72-ADFF-4905-A310-965E6710D62",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ota",
+      "size": 6902117245,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2025FallFCS/patches/093-54078/93419BD6-8290-44D3-8F35-4CD16ED86AE0/com",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ota",
+      "size": 6112134155,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2025FallFCS/patches/093-53256/0D9E0B88-94F4-46CD-9C4A-C27A7783A264/com",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ota",
+      "size": 6105777525,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2025FallFCS/patches/093-53767/3166EA8C-AD05-4C40-AC45-00EDFF17B54E/com",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ota",
+      "size": 5807349145,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2025FallFCS/patches/093-54517/BE8FFF4A-AAF6-456C-A094-9D83372DAD22/com",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ota",
+      "size": 5766324493,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2025FallFCS/patches/093-55046/1A807B64-11A0-4B5C-80AA-2959C7B8F1B7/com",
+      "has_decryptionKey": false
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "osStr": "iOS",
+  "version": "26.5.2",
+  "build": "23F84",
+  "uniqueBuild": "23F84",
+  "key": "iOS;23F84",
+  "released": "2026-06-29",
+  "beta": false,
+  "rc": false,
+  "rsr": null,
+  "bsi": null,
+  "signed": {
+    "type": "list",
+    "count": 31,
+    "sample": [
+      "iPhone12,1",
+      "iPhone12,3",
+      "iPhone12,5"
+    ]
+  },
+  "releaseNotes": "https://support.apple.com/123075#a2652",
+  "securityNotes": "https://support.apple.com/127594",
+  "deviceMap_count": 31,
+  "sources_summary": [
+    {
+      "type": "ipsw",
+      "size": 9750283647,
+      "deviceMap_count": 1,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026SpringFCS/fullrestores/140-26331/A86BA9CA-4666-4AD9-BF0D-14700375E",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ota",
+      "size": 7445203118,
+      "deviceMap_count": 1,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026SpringFCS/patches/140-26392/89E4B150-E94C-44F4-AEB6-C3FE2B921759/c",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ota",
+      "size": 5224555073,
+      "deviceMap_count": 1,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026SpringFCS/patches/140-27714/D8FCC801-6465-423C-A2B3-3510A67F88B1/c",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ota",
+      "size": 5612324568,
+      "deviceMap_count": 1,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026SpringFCS/patches/140-27757/B4D34C4A-6910-4E74-8EEB-C3BF001EB562/c",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ota",
+      "size": 4991712806,
+      "deviceMap_count": 1,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026SpringFCS/patches/140-27695/2B96C23F-88B7-474B-9587-E25EF6C04D36/c",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ota",
+      "size": 5195410021,
+      "deviceMap_count": 1,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026SpringFCS/patches/140-27773/C267AE5A-C095-4FB9-B69B-04197AEC82C2/c",
+      "has_decryptionKey": false
+    }
+  ]
+}

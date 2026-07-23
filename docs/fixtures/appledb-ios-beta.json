@@ -1,0 +1,92 @@
+{
+  "osStr": "iOS",
+  "version": "27.0 beta 4",
+  "build": "24A5390f",
+  "uniqueBuild": "24A5390f",
+  "key": "iOS;24A5390f",
+  "released": "2026-07-20",
+  "beta": true,
+  "rc": false,
+  "rsr": null,
+  "bsi": null,
+  "signed": {
+    "type": "list",
+    "count": 31,
+    "sample": [
+      "iPhone12,1",
+      "iPhone12,3",
+      "iPhone12,5"
+    ]
+  },
+  "releaseNotes": null,
+  "securityNotes": null,
+  "deviceMap_count": 31,
+  "sources_summary": [
+    {
+      "type": "ipsw",
+      "size": 10701539381,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026SpringSeed/fullrestores/140-57675/E5882B77-9CE2-4290-A637-1AD5271D",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ota",
+      "size": 7878766901,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026SpringSeed/patches/140-58248/A02A2FA1-324F-4ECF-A0ED-1A42412F8E35/",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ota",
+      "size": 3558854014,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026SpringSeed/patches/140-57279/0605D12A-D815-4509-8F30-FC85D6FA01D7/",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ota",
+      "size": 2770307527,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026SpringSeed/patches/140-58005/4306B555-A9D5-46C0-B143-98077CE3F1A6/",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ipsw",
+      "size": 10892330932,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026SpringSeed/fullrestores/140-57661/BD30263B-F01D-4009-A05A-2DB9AD23",
+      "has_decryptionKey": false
+    },
+    {
+      "type": "ota",
+      "size": 8058797084,
+      "link_keys": [
+        "url",
+        "preferred",
+        "active"
+      ],
+      "url_prefix": "https://updates.cdn-apple.com/2026SpringSeed/patches/140-58732/46476070-59C7-4A30-8BD3-C4E7283D8FB3/",
+      "has_decryptionKey": false
+    }
+  ]
+}

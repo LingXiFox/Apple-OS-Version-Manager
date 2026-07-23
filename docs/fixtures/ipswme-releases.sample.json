@@ -1,0 +1,32 @@
+{
+  "days": 517,
+  "latest": {
+    "date": "2026-06-29",
+    "releases": [
+      {
+        "name": "macOS 26.5.2 (25F84)",
+        "date": "2026-06-29T17:37:33Z",
+        "count": 55,
+        "type": "macOS"
+      },
+      {
+        "name": "iOS OTA 9.9.26.5.2 (23F84)",
+        "date": "2026-06-29T17:38:57Z",
+        "count": 173,
+        "type": "iOS OTA"
+      },
+      {
+        "name": "iPadOS 26.5.2 (23F84)",
+        "date": "2026-06-29T17:40:54Z",
+        "count": 64,
+        "type": "iPadOS"
+      },
+      {
+        "name": "iOS 26.5.2 (23F84)",
+        "date": "2026-06-29T17:40:54Z",
+        "count": 31,
+        "type": "iOS"
+      }
+    ]
+  }
+}

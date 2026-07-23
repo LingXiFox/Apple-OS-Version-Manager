@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+<atom:link href="https://developer.apple.com/news/releases/rss/releases.rss" rel="self" type="application/rss+xml" />
+<title>Releases - Apple Developer</title>
+<link>https://developer.apple.com/news/</link>
+<description>Apple Developer News and Updates feed provided by Apple, Inc.</description>
+<language>en-US</language>
+<lastBuildDate>Tue, 21 Jul 2026 13:00:00 PDT</lastBuildDate>
+<generator>Custom</generator>
+<copyright>Copyright 2026, Apple Inc.</copyright>
+
+<item>
+<title>TestFlight Update</title>
+<link>https://developer.apple.com/news/releases/?id=07212026a</link>
+<guid>https://developer.apple.com/news/releases/?id=07212026a</guid>
+<description>View release notes</description>
+<pubDate>Tue, 21 Jul 2026 13:00:00 PDT</pubDate>
+<content:encoded><![CDATA[<ul class=links-stacked><ul class=links-stacked><li><a href= https://developer.apple.com/help/app-store-connect/release-notes/ class=more>View release notes</a></li></ul>]]></content:encoded>
+</item>
+<item>
+<title>TestFlight 4.3</title>
+<link>https://developer.apple.com/news/releases/?id=07212026b</link>
+<guid>https://developer.apple.com/news/releases/?id=07212026b</guid>
+<description>Download the appView release notes</description>
+<pubDate>Tue, 21 Jul 2026 13:00:00 PDT</pubDate>
+<content:encoded><![CDATA[<ul class=links-stacked><li><a href=https://apps.apple.com/us/app/testflight/id899247664 class=more>Download the app</a></li><ul class=links-stacked><li><a href= https://developer.apple.com/help/app-store-connect/release-notes/ class=more>View release notes</a></li></ul>]]></content:encoded>
+</item>
+<item>
+<title>Xcode 27 beta 4 (27A5228h)</title>
+<link>https://developer.apple.com/news/releases/?id=07202026m</link>
+<guid>https://developer.apple.com/news/releases/?id=07202026m</guid>
+<description>View downloadsView release notes</description>
+<pubDate>Mon, 20 Jul 2026 13:00:00 PDT</pubDate>
+<content:encoded><![CDATA[<ul class=links-stacked><li><a href=/download/applications class=more>View downloads</a></li><li><a href=/go/?id=xcode-27-sdk-rn class=more>View release notes</a></li></ul>]]></content:encoded>
+</item>
+<item>
+<title>visionOS 27.0 beta 4 (24M5326g)</title>
+<link>https://developer.apple.com/news/releases/?id=07202026k</link>
+<guid>https://developer.apple.com/news/releases/?id=07202026k</guid>
+<description>View downloadsView release notes</description>
+<pubDate>Mon, 20 Jul 2026 13:00:00 PDT</pubDate>
+<content:encoded><![CDATA[<ul class=links-stacked><li><a href=/download/os class=more>View downloads</a></li><li><a href=/go/?id=visionos-27-rn class=more>View release notes</a></li></ul>]]></content:encoded>
+</item>
+<item>
+<title>watchOS 27.0 beta 4 (24R5325h)</title>
+<link>https://developer.apple.com/news/releases/?id=07202026l</link>
+<guid>https://developer.apple.com/news/releases/?id=07202026l</guid>
+<description>View downloadsView release notes</description>
+<pubDate>Mon, 20 Jul 2026 13:00:00 PDT</pubDate>
+<content:encoded><![CDATA[<ul class=links-stacked><li><a href=/download/os class=more>View downloads</a></li><li><a href=/go/?id=watchos-27-rn class=more>View release notes</a></li></ul>]]></content:encoded>
+</item>
+<item>
+<title>iOS 27.0 beta 4 (24A5390f)</title>
+<link>https://developer.apple.com/news/releases/?id=07202026g</link>
+<guid>https://developer.apple.com/news/releases/?id=07202026g</guid>
+<description>View downloadsView release notes</description>
+<pubDate>Mon, 20 Jul 2026 10:00:00 PDT</pubDate>
+<content:encoded><![CDATA[<ul class=links-stacked><li><a href=/download/os class=more>View downloads</a></li><li><a href=/go/?id=ios-27-rn class=more>View release notes</a></li></ul>]]></content:encoded>
+</item>
+<item>
+<title>iPadOS 27.0 beta 4 (24A5390f)</title>
+<link>https://developer.apple.com/news/releases/?id=07202026h</link>
+<guid>https://developer.apple.com/news/releases/?id=07202026h</guid>
+<description>View downloadsView release notes</description>
+<pubDate>Mon, 20 Jul 2026 10:00:00 PDT</pubDate>
+<content:encoded><![CDATA[<ul class=links-stacked><li><a href=/download/os class=more>View downloads</a></li><li><a href=/go/?id=ipados-27-rn class=more>View release notes</a></li></ul>]]></content:encoded>
+</item>
+<item>
+<title>macOS 27.0 beta 4 (26A5388g)</title>
+<link>https://developer.apple.com/news/releases/?id=07202026i</link>
+<guid>https://developer.apple.com/news/releases/?id=07202026i</guid>
+<description>View downloadsView release notes</description>
+<pubDate>Mon, 20 Jul 2026 10:00:00 PDT</pubDate>
+<content:encoded><![CDATA[<ul class=links-stacked><li><a href=/download/os class=more>View downloads</a></li><li><a href=/go/?id=macos-27-rn class=more>View release notes</a></li></ul>]]></content:encoded>
+</item>
+<item>
+<title>tvOS 27.0 beta 4 (24J5325d)</title>
+<link>https://developer.apple.com/news/releases/?id=07202026j</link>
+<guid>https://developer.apple.com/news/releases/?id=07202026j</guid>
+<description>View downloadsView release notes</description>
+<pubDate>Mon, 20 Jul 2026 10:00:00 PDT</pubDate>
+<content:encoded><![CDATA[<ul class=links-stacked><li><a href=/download/os class=more>View downloads</a></li><li><a href=/go/?id=tvos-27-rn class=more>View release notes</a></li></ul>]]></content:encoded>
+</item>
+<item>
+<title>iOS 26.6 RC (23G71)</title>
+<link>https://developer.apple.com/news/releases/?id=07202026a</link>
+<guid>https://developer.apple.com/news/releases/?id=07202026a</guid>
+<description>View downloadsView release notes</description>
+<pubDate>Mon, 20 Jul 2026 10:00:00 PDT</pubDate>
+<content:encoded><![CDATA[<ul class=links-stacked><li><a href=/download/os class=more>View downloads</a></li><li><a href=/go/?id=ios-26_6-rn class=more>View release notes</a></li></ul>]]></content:encoded>
+</item>
+<item>
+<title>iPadOS 26.6 RC (23G71)</title>
+<link>https://developer.apple.com/news/releases/?id=07202026b</link>
+<guid>https://developer.apple.com/news/releases/?id=07202026b</guid>
+<description>View downloadsView release notes</description>
+<pubDate>Mon, 20 Jul 2026 10:00:00 PDT</pubDate>
+<content:encoded><![CDATA[<ul class=links-stacked><li><a href=/download/os class=more>View downloads</a></li><li><a href=/go/?id=ipados-26_6-rn class=more>View release notes</a></li></ul>]]></content:encoded>
+</item>
+<item>
+<title>macOS 26.6 RC (25G70)</title>
+<link>https://developer.apple.com/news/releases/?id=07202026c</link>
+<guid>https://developer.apple.com/news/releases/?id=07202026c</guid>
+<description>View downloadsView release notes</description>
+<pubDate>Mon, 20 Jul 2026 10:00:00 PDT</pubDate>
+<content:encoded><![CDATA[<ul class=links-stacked><li><a href=/download/os class=more>View downloads</a></li><li><a href=/go/?id=macos-26_6-rn class=more>View release notes</a></li></ul>]]></content:encoded>
+</item>
+<item>
+<title>tvOS 26.6 RC (23L772)</title>
+<link>https://developer.apple.com/news/releases/?id=07202026d</link>
+<guid>https://developer.apple.com/news/releases/?id=07202026d</guid>
+<description>View downloadsView release notes</description>
+<pubDate>Mon, 20 Jul 2026 10:00:00 PDT</pubDate>
+<content:encoded><![CDATA[<ul class=links-stacked><li><a href=/download/os class=more>View downloads</a></li><li><a href=/go/?id=tvos-26_6-rn class=more>View release notes</a></li></ul>]]></content:encoded>
+</item>
+<item>
+<title>visionOS 26.6 RC (23O770)</title>
+<link>https://developer.apple.com/news/releases/?id=07202026e</link>
+<guid>https://developer.apple.com/news/releases/?id=07202026e</guid>
+<description>View downloadsView release notes</description>
+<pubDate>Mon, 20 Jul 2026 10:00:00 PDT</pubDate>
+<content:encoded><![CDATA[<ul class=links-stacked><li><a href=/download/os class=more>View downloads</a></li><li><a href=/go/?id=visionos-26_6-rn class=more>View release notes</a></li></ul>]]></content:encoded>
+</item>
+<item>
+<title>watchOS 26.6 RC (23U67)</title>
+<link>https://developer.apple.com/news/releases/?id=07202026f</link>
