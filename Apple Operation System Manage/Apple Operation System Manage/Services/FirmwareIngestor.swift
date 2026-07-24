@@ -20,6 +20,10 @@ struct IngestReport: Sendable {
     var byOS: [String: Int]
     var duration: TimeInterval
     var message: String
+    var inserted: Int
+    var updated: Int
+    var removed: Int
+    var unchangedSlices: Int
 }
 
 enum FirmwareIngestorError: Error, LocalizedError {
@@ -71,6 +75,12 @@ final class FirmwareIngestor {
         var imported = 0
         var skipped = 0
         var byOS: [String: Int] = [:]
+        var staged: [MappedRelease] = []
+        staged.reserveCapacity(6_000)
+        var changedSlices = Set<String>()
+        var unchangedSlices = 0
+
+        let existing = try modelContext.fetch(FetchDescriptor<FirmwareRelease>())
 
         // AppleDB OS slices (iOS dump includes iPadOS; audio may live under other names).
         let slices: [(path: String, label: String)] = [
@@ -81,78 +91,97 @@ final class FirmwareIngestor {
             ("visionOS", "visionOS"),
         ]
 
-        // Clear previous catalog for allowed platforms so channel renames stay consistent.
-        progress(IngestProgress(phase: "清理旧数据…", fraction: 0.02, recordsImported: 0))
-        try deleteExisting(in: modelContext)
-
-        // AppleDB occupies 0…0.78 of the progress bar; enrichment 0.78…1.0
+        // Download every slice with conditional validators. A failed source request leaves the
+        // last known-good local data intact, while unchanged slices stay untouched in SwiftData.
         for (index, slice) in slices.enumerated() {
-            let base = 0.78 * Double(index) / Double(slices.count)
-            let span = 0.78 / Double(slices.count)
+            let base = 0.72 * Double(index) / Double(slices.count)
+            let span = 0.72 / Double(slices.count)
 
             progress(
                 IngestProgress(
                     phase: "下载 \(slice.label) 目录…",
-                    fraction: base + span * 0.1,
+                    fraction: base + span * 0.08,
                     recordsImported: imported
                 )
             )
 
-            let dump = try await client.fetchMainDump(osTypePath: slice.path)
+            let forceReload = !existing.contains { release in
+                releaseBelongs(to: slice.path, osStr: release.osStr)
+            }
+            let fetchResult = try await client.fetchMainDump(
+                osTypePath: slice.path,
+                forceReload: forceReload
+            )
+
+            guard case let .modified(dump) = fetchResult else {
+                unchangedSlices += 1
+                progress(
+                    IngestProgress(
+                        phase: "\(slice.label) 无变化，保留本地目录…",
+                        fraction: base + span * 0.95,
+                        recordsImported: imported
+                    )
+                )
+                continue
+            }
+
+            changedSlices.insert(slice.path)
             let dtos = dump.firmwares
             skipped += dump.decodeFailures
 
             progress(
                 IngestProgress(
-                    phase: "导入 \(slice.label)（\(dtos.count) 条）…",
-                    fraction: base + span * 0.4,
+                    phase: "准备 \(slice.label)（\(dtos.count) 条）…",
+                    fraction: base + span * 0.35,
                     recordsImported: imported
                 )
             )
 
-            var batch = 0
-            for dto in dtos {
+            for (offset, dto) in dtos.enumerated() {
                 guard let mapped = mapDTO(dto) else {
                     skipped += 1
                     continue
                 }
 
-                modelContext.insert(mapped.release)
-                for asset in mapped.assets {
-                    asset.release = mapped.release
-                    modelContext.insert(asset)
-                }
-
+                staged.append(mapped)
                 imported += 1
                 byOS[mapped.release.osStr, default: 0] += 1
-                batch += 1
 
-                if batch % 200 == 0 {
-                    try modelContext.save()
-                    let local = Double(batch) / Double(max(dtos.count, 1))
+                if offset > 0, offset % 500 == 0 {
+                    let local = Double(offset) / Double(max(dtos.count, 1))
                     progress(
                         IngestProgress(
-                            phase: "导入 \(slice.label)…",
-                            fraction: base + span * (0.4 + 0.55 * min(local, 1)),
+                            phase: "准备 \(slice.label)…",
+                            fraction: base + span * (0.35 + 0.6 * min(local, 1)),
                             recordsImported: imported
                         )
                     )
                 }
             }
-            try modelContext.save()
+        }
+
+        progress(IngestProgress(phase: "合并本地目录…", fraction: 0.75, recordsImported: imported))
+        var merge = MergeStats()
+        try modelContext.transaction {
+            merge = try mergeIncrementally(
+                staged,
+                changedSlices: changedSlices,
+                in: modelContext
+            )
         }
 
         let enrichment = try await enricher.enrich(modelContext: modelContext, progress: progress)
 
+        let finalCount = try modelContext.fetch(FetchDescriptor<FirmwareRelease>()).count
         let duration = Date().timeIntervalSince(started)
         let message =
-            "已导入 \(imported) 条（跳过 \(skipped)）。\(enrichment.message)。耗时 \(String(format: "%.1f", duration))s"
+            "目录 \(finalCount) 条：新增 \(merge.inserted) · 更新 \(merge.updated) · 删除 \(merge.removed) · 未变化源 \(unchangedSlices)/\(slices.count)（跳过 \(skipped)）。\(enrichment.message)。耗时 \(String(format: "%.1f", duration))s"
         progress(IngestProgress(phase: "完成", fraction: 1, recordsImported: imported))
 
         upsertSnapshot(
             modelContext: modelContext,
             message: message,
-            count: imported,
+            count: finalCount,
             error: nil
         )
         try modelContext.save()
@@ -162,7 +191,11 @@ final class FirmwareIngestor {
             skipped: skipped,
             byOS: byOS,
             duration: duration,
-            message: message
+            message: message,
+            inserted: merge.inserted,
+            updated: merge.updated,
+            removed: merge.removed,
+            unchangedSlices: unchangedSlices
         )
     }
 
@@ -292,13 +325,122 @@ final class FirmwareIngestor {
         return f.date(from: day)
     }
 
-    private func deleteExisting(in context: ModelContext) throws {
-        let descriptor = FetchDescriptor<FirmwareRelease>()
-        let existing = try context.fetch(descriptor)
-        for item in existing {
-            context.delete(item)
+    private struct MergeStats {
+        var inserted = 0
+        var updated = 0
+        var removed = 0
+    }
+
+    private func mergeIncrementally(
+        _ staged: [MappedRelease],
+        changedSlices: Set<String>,
+        in context: ModelContext
+    ) throws -> MergeStats {
+        var incomingByID: [String: MappedRelease] = [:]
+        for mapped in staged {
+            incomingByID[mapped.release.id] = mapped
         }
+
+        var incomingIDsBySlice: [String: Set<String>] = [:]
+        for mapped in incomingByID.values {
+            if let slice = sourceSlice(for: mapped.release.osStr) {
+                incomingIDsBySlice[slice, default: []].insert(mapped.release.id)
+            }
+        }
+
+        let existing = try context.fetch(FetchDescriptor<FirmwareRelease>())
+        var existingByID: [String: FirmwareRelease] = [:]
+        existingByID.reserveCapacity(existing.count)
+        for release in existing {
+            existingByID[release.id] = release
+        }
+
+        var stats = MergeStats()
+        for mapped in incomingByID.values {
+            if let current = existingByID[mapped.release.id] {
+                update(current, from: mapped, in: context)
+                stats.updated += 1
+            } else {
+                insert(mapped, in: context)
+                stats.inserted += 1
+            }
+        }
+
+        for release in existing {
+            guard let slice = sourceSlice(for: release.osStr), changedSlices.contains(slice)
+            else { continue }
+            let incomingIDs = incomingIDsBySlice[slice, default: []]
+            if !incomingIDs.contains(release.id) {
+                context.delete(release)
+                stats.removed += 1
+            }
+        }
+
         try context.save()
+        return stats
+    }
+
+    private func insert(_ mapped: MappedRelease, in context: ModelContext) {
+        context.insert(mapped.release)
+        replaceAssets(on: mapped.release, with: mapped.assets, in: context)
+    }
+
+    private func update(
+        _ current: FirmwareRelease,
+        from mapped: MappedRelease,
+        in context: ModelContext
+    ) {
+        let incoming = mapped.release
+        current.osStr = incoming.osStr
+        current.version = incoming.version
+        current.build = incoming.build
+        current.uniqueBuild = incoming.uniqueBuild
+        current.appleDBKey = incoming.appleDBKey
+        current.channelRaw = incoming.channelRaw
+        current.releasedAt = incoming.releasedAt
+        current.releaseNotesURLString = incoming.releaseNotesURLString
+        current.securityNotesURLString = incoming.securityNotesURLString
+        current.isCurrent = incoming.isCurrent
+        current.signedStatusRaw = incoming.signedStatusRaw
+        current.signedDeviceCount = incoming.signedDeviceCount
+        current.deviceMapCount = incoming.deviceMapCount
+        current.sourceTag = incoming.sourceTag
+        current.seriesMajor = incoming.seriesMajor
+        current.seriesKey = incoming.seriesKey
+        current.ingestedAt = incoming.ingestedAt
+        replaceAssets(on: current, with: mapped.assets, in: context)
+    }
+
+    private func replaceAssets(
+        on release: FirmwareRelease,
+        with assets: [FirmwareAsset],
+        in context: ModelContext
+    ) {
+        let previous = release.assets
+        release.assets = []
+        for asset in previous {
+            context.delete(asset)
+        }
+        for asset in assets {
+            asset.release = release
+            release.assets.append(asset)
+            context.insert(asset)
+        }
+    }
+
+    private func sourceSlice(for osStr: String) -> String? {
+        switch osStr {
+        case "iOS", "iPadOS": return "iOS"
+        case "macOS": return "macOS"
+        case "watchOS": return "watchOS"
+        case "tvOS": return "tvOS"
+        case "visionOS": return "visionOS"
+        default: return nil
+        }
+    }
+
+    private func releaseBelongs(to slice: String, osStr: String) -> Bool {
+        sourceSlice(for: osStr) == slice
     }
 
     private func upsertSnapshot(

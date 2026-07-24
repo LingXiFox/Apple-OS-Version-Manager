@@ -7,7 +7,7 @@ import Foundation
 
 // MARK: - DTOs
 
-struct AppleDBFirmwareDTO: Decodable, Sendable {
+nonisolated struct AppleDBFirmwareDTO: Decodable, Sendable {
     let osStr: String?
     let version: String?
     let build: String?
@@ -31,10 +31,10 @@ struct AppleDBFirmwareDTO: Decodable, Sendable {
 }
 
 /// Notes field: string URL **or** `{ "url": "...", "active": bool }`.
-struct AppleDBNotesField: Decodable, Sendable {
+nonisolated struct AppleDBNotesField: Decodable, Sendable {
     let urlString: String?
 
-    private struct ObjectForm: Decodable {
+    nonisolated private struct ObjectForm: Decodable {
         let url: String?
         let active: Bool?
     }
@@ -57,7 +57,7 @@ struct AppleDBNotesField: Decodable, Sendable {
     }
 }
 
-enum AppleDBSignedDTO: Decodable, Sendable {
+nonisolated enum AppleDBSignedDTO: Decodable, Sendable {
     case flag(Bool)
     case devices([String])
 
@@ -80,7 +80,7 @@ enum AppleDBSignedDTO: Decodable, Sendable {
     }
 }
 
-struct AppleDBSourceDTO: Decodable, Sendable {
+nonisolated struct AppleDBSourceDTO: Decodable, Sendable {
     let type: String?
     let size: FlexibleInt64?
     let deviceMap: [String]?
@@ -88,7 +88,7 @@ struct AppleDBSourceDTO: Decodable, Sendable {
 }
 
 /// Accepts JSON int or double (some dumps may widen).
-struct FlexibleInt64: Decodable, Sendable {
+nonisolated struct FlexibleInt64: Decodable, Sendable {
     let value: Int64?
 
     init(from decoder: Decoder) throws {
@@ -113,7 +113,7 @@ struct FlexibleInt64: Decodable, Sendable {
     }
 }
 
-struct AppleDBLinkDTO: Decodable, Sendable {
+nonisolated struct AppleDBLinkDTO: Decodable, Sendable {
     let url: String?
     let preferred: Bool?
     let active: Bool?
@@ -121,7 +121,7 @@ struct AppleDBLinkDTO: Decodable, Sendable {
 }
 
 /// Decode array elements independently so one bad record does not fail the dump.
-struct LossyDecodableArray<Element: Decodable>: Decodable {
+nonisolated struct LossyDecodableArray<Element: Decodable>: Decodable {
     let elements: [Element]
     let failedCount: Int
 
@@ -145,7 +145,7 @@ struct LossyDecodableArray<Element: Decodable>: Decodable {
 }
 
 /// Consumes any single JSON value while decoding lossy arrays.
-struct DiscardedJSON: Decodable {
+nonisolated struct DiscardedJSON: Decodable {
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         if container.decodeNil() { return }
@@ -158,9 +158,14 @@ struct DiscardedJSON: Decodable {
     }
 }
 
-struct AppleDBDumpDecodeResult: Sendable {
+nonisolated struct AppleDBDumpDecodeResult: Sendable {
     let firmwares: [AppleDBFirmwareDTO]
     let decodeFailures: Int
+}
+
+nonisolated enum AppleDBFetchResult: Sendable {
+    case modified(AppleDBDumpDecodeResult)
+    case notModified
 }
 
 // MARK: - Client
@@ -219,24 +224,48 @@ actor AppleDBClient {
         }
     }
 
-    /// Fetch `/ios/{osType}/main.json.gz`, decompress, decode firmware list.
-    func fetchMainDump(osTypePath: String) async throws -> AppleDBDumpDecodeResult {
+    /// Fetch `/ios/{osType}/main.json.gz`, using persisted validators when available.
+    func fetchMainDump(
+        osTypePath: String,
+        forceReload: Bool = false
+    ) async throws -> AppleDBFetchResult {
         let url = baseURL.appending(path: "ios/\(osTypePath)/main.json.gz")
         var request = URLRequest(url: url)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
 
+        let validatorPrefix = "AppleDBClient.validator.\(url.absoluteString)"
+        let defaults = UserDefaults.standard
+        if !forceReload {
+            if let etag = defaults.string(forKey: "\(validatorPrefix).etag") {
+                request.setValue(etag, forHTTPHeaderField: "If-None-Match")
+            }
+            if let modified = defaults.string(forKey: "\(validatorPrefix).lastModified") {
+                request.setValue(modified, forHTTPHeaderField: "If-Modified-Since")
+            }
+        }
+
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw AppleDBClientError.httpStatus(-1)
+        }
+        if http.statusCode == 304 {
+            return .notModified
         }
         guard (200 ... 299).contains(http.statusCode) else {
             throw AppleDBClientError.httpStatus(http.statusCode)
         }
         guard !data.isEmpty else { throw AppleDBClientError.emptyBody }
 
+        if let etag = http.value(forHTTPHeaderField: "ETag") {
+            defaults.set(etag, forKey: "\(validatorPrefix).etag")
+        }
+        if let modified = http.value(forHTTPHeaderField: "Last-Modified") {
+            defaults.set(modified, forKey: "\(validatorPrefix).lastModified")
+        }
+
         let jsonData = try GzipDecompressor.decompress(data)
         do {
-            return try decodeDump(jsonData)
+            return .modified(try decodeDump(jsonData))
         } catch let error as AppleDBClientError {
             throw error
         } catch {

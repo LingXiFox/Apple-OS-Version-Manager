@@ -67,7 +67,7 @@ struct WheelZoomModifier: ViewModifier {
         content.background {
             ScrollWheelZoomOverlay { delta in
                 // delta ~ trackpad units; scale gently
-                let factor = 1.0 + (delta * 0.008)
+                let factor = 1.0 + (delta * 0.004)
                 let next = zoom * CGFloat(factor)
                 zoom = min(maxZoom, max(minZoom, next))
             }
@@ -76,7 +76,7 @@ struct WheelZoomModifier: ViewModifier {
         // AppKit scroll needs hit testing true on the catcher. Use overlay with clear view that only takes scroll.
         .overlay {
             ScrollWheelZoomOverlay { delta in
-                let factor = 1.0 + (delta * 0.01)
+                let factor = 1.0 + (delta * 0.004)
                 let next = zoom * CGFloat(factor)
                 zoom = min(maxZoom, max(minZoom, next))
             }

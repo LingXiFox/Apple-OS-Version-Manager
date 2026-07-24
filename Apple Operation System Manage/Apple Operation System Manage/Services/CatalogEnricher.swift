@@ -197,27 +197,15 @@ final class CatalogEnricher {
             IngestProgress(phase: "解析 Developer RSS 公测…", fraction: 0.97, recordsImported: all.count)
         )
         do {
-            let hits = try await devRSS.fetchPublicBetaHits()
-            PublicBetaIndex.shared.replaceAll(hits: hits)
-            publicBetaHits = hits.count
+            let records = try await devRSS.fetchPublicBetaRecords()
+            PublicBetaIndex.shared.replaceLive(records: records)
+            publicBetaHits = records.count
             // Promote channel when we can match a beta row
-            for hit in hits {
-                for os in ([hit.osStr] + (hit.osStr == "iOS" ? ["iPadOS"] : [])) {
-                    let key = "\(os)|\(hit.build)"
-                    if let matches = byOSBuild[key] {
-                        for release in matches where release.channel == .beta {
-                            // Keep raw channel as beta; virtual public nodes use PublicBetaIndex.
-                            appendSourceTag(release, "dev-rss")
-                        }
-                    }
-                    // Also try uniqueBuild keys
-                    let variants = all.filter {
-                        $0.osStr == os
-                            && (PublicBetaIndex.normalizeBuild($0.build) == hit.build
-                                || PublicBetaIndex.normalizeBuild($0.displayBuild) == hit.build)
-                    }
-                    for release in variants where release.channel == .beta {
-                        appendSourceTag(release, "dev-rss")
+            for record in records {
+                let key = "\(record.osStr)|\(record.build)"
+                if let matches = byOSBuild[key] {
+                    for release in matches where release.channel == .beta {
+                        appendSourceTag(release, "public-beta")
                     }
                 }
             }

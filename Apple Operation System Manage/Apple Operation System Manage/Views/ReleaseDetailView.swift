@@ -7,7 +7,28 @@ import SwiftUI
 
 struct ReleaseDetailView: View {
     let release: FirmwareRelease
+    var roadmapNode: RoadmapNode? = nil
     @Environment(\.openURL) private var openURL
+
+    private var displayVersion: String {
+        roadmapNode?.version ?? release.version
+    }
+
+    private var displayBuild: String {
+        roadmapNode?.build ?? release.displayBuild
+    }
+
+    private var displayChannel: ReleaseChannel {
+        roadmapNode?.channel ?? release.channel
+    }
+
+    private var displayReleasedAt: Date? {
+        roadmapNode?.releasedAt ?? release.releasedAt
+    }
+
+    private var displayIsCurrent: Bool {
+        roadmapNode?.isCurrent ?? release.isCurrent
+    }
 
     var body: some View {
         ScrollView {
@@ -21,7 +42,7 @@ struct ReleaseDetailView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .padding(24)
         }
-        .navigationTitle(release.version)
+        .navigationTitle(displayVersion)
     }
 
     private var header: some View {
@@ -30,8 +51,8 @@ struct ReleaseDetailView: View {
                 Text(release.osStr)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
-                ChannelBadge(channel: release.channel)
-                if release.isCurrent {
+                ChannelBadge(channel: displayChannel)
+                if displayIsCurrent {
                     Text("当前可用")
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 6)
@@ -41,12 +62,12 @@ struct ReleaseDetailView: View {
                 }
             }
 
-            Text(release.version)
+            Text(displayVersion)
                 .font(.largeTitle.weight(.semibold))
                 .textSelection(.enabled)
 
             HStack(spacing: 12) {
-                labeled("Build", release.displayBuild)
+                labeled("Build", displayBuild)
                 if let unique = release.uniqueBuild, unique != release.build {
                     labeled("Unique", unique)
                 }
@@ -58,8 +79,8 @@ struct ReleaseDetailView: View {
     private var metaGrid: some View {
         GroupBox("信息") {
             VStack(alignment: .leading, spacing: 10) {
-                row("发布日期", Formatters.releaseDate(release.releasedAt))
-                if release.isCurrent {
+                row("发布日期", Formatters.releaseDate(displayReleasedAt))
+                if displayIsCurrent {
                     row("可用性", "GDMF 当前公开可用")
                 }
                 row(

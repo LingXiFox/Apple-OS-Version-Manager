@@ -7,13 +7,13 @@ import Foundation
 
 // MARK: - DTOs
 
-struct GDMFResponseDTO: Decodable, Sendable {
+nonisolated struct GDMFResponseDTO: Decodable, Sendable {
     let PublicAssetSets: [String: [GDMFAssetDTO]]?
     let AssetSets: [String: [GDMFAssetDTO]]?
     let PublicBackgroundSecurityImprovements: [String: [GDMFBSIAssetDTO]]?
 }
 
-struct GDMFAssetDTO: Decodable, Sendable {
+nonisolated struct GDMFAssetDTO: Decodable, Sendable {
     let ProductVersion: String?
     let Build: String?
     let PostingDate: String?
@@ -21,7 +21,7 @@ struct GDMFAssetDTO: Decodable, Sendable {
     let SupportedDevices: [String]?
 }
 
-struct GDMFBSIAssetDTO: Decodable, Sendable {
+nonisolated struct GDMFBSIAssetDTO: Decodable, Sendable {
     let ProductVersion: String?
     let Build: String?
     let ProductVersionExtra: String?
@@ -31,7 +31,7 @@ struct GDMFBSIAssetDTO: Decodable, Sendable {
     let SupportedDevices: [String]?
 }
 
-struct GDMFCurrentMark: Sendable, Hashable {
+nonisolated struct GDMFCurrentMark: Sendable, Hashable {
     let osFamily: String // iOS | macOS | visionOS
     let productVersion: String
     let build: String

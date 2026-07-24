@@ -51,6 +51,11 @@ struct RoadmapSeriesGraph {
     let edges: [RoadmapEdge]
 }
 
+nonisolated struct RoadmapFocusRequest: Equatable, Sendable {
+    let nodeID: String
+    let sequence: Int
+}
+
 struct RoadmapLayoutMetrics {
     var cardWidth: CGFloat = 112
     var cardHeight: CGFloat = 50
@@ -97,7 +102,7 @@ struct RoadmapLaidOutSeries {
     let dateTicks: [(date: Date, x: CGFloat)]
 }
 
-struct RoadmapBuildOptions: Sendable {
+nonisolated struct RoadmapBuildOptions: Sendable {
     var includeSDKSimulator: Bool = false
     /// When true, duplicate beta releases onto public lane if PublicBetaIndex matches.
     var materializePublicLane: Bool = true
@@ -143,14 +148,15 @@ enum RoadmapSeriesBuilder {
         from releases: [FirmwareRelease],
         seriesKey: String,
         options: RoadmapBuildOptions = RoadmapBuildOptions(),
-        publicIndex: PublicBetaIndex = .shared
+        publicBetas: PublicBetaSnapshot = .empty
     ) -> RoadmapSeriesGraph? {
         guard let parsed = SeriesIdentity.parseKey(seriesKey) else { return nil }
 
         var nodes: [RoadmapNode] = []
         nodes.reserveCapacity(96)
 
-        // Device betas in chronological order — public lane mirrors from beta 1.
+        // Device betas are retained in the developer lane. Confirmed public releases become
+        // separate nodes with their own version label and publication date.
         var deviceBetas: [FirmwareRelease] = []
 
         for release in releases {
@@ -195,8 +201,7 @@ enum RoadmapSeriesBuilder {
             }
         }
 
-        // Public Beta ONLY when seed / RSS / version string says so — never invent PB for every Dev beta.
-        // Number Public Beta 1…N by chronological order among confirmed public builds.
+        // Public Beta only when a checked seed or a live exact-build record confirms it.
         if options.materializePublicLane {
             let sortedBetas = deviceBetas.sorted { a, b in
                 switch (a.releasedAt, b.releasedAt) {
@@ -207,31 +212,24 @@ enum RoadmapSeriesBuilder {
                 }
             }
 
-            var publicIndexNumber = 0
             for release in sortedBetas {
-                let marked =
-                    publicIndex.contains(osStr: release.osStr, build: release.build)
-                    || publicIndex.contains(osStr: release.osStr, build: release.displayBuild)
-                    || looksPublicVersion(release.version)
-
-                guard marked else { continue }
-                publicIndexNumber += 1
+                let record =
+                    publicBetas.record(osStr: release.osStr, build: release.build)
+                    ?? publicBetas.record(osStr: release.osStr, build: release.displayBuild)
+                guard let record else { continue }
                 let publicID = "\(release.id)#public"
                 guard !nodes.contains(where: { $0.id == publicID }) else { continue }
                 guard nodes.contains(where: { $0.releaseID == release.id && $0.lane == .devBeta })
                 else { continue }
-
-                let marketing = marketingPrefix(release.version)
-                let title = "\(marketing) Public Beta \(publicIndexNumber)"
 
                 nodes.append(
                     RoadmapNode(
                         id: publicID,
                         releaseID: release.id,
                         lane: .publicBeta,
-                        version: title,
-                        build: release.displayBuild,
-                        releasedAt: release.releasedAt,
+                        version: record.displayVersion,
+                        build: record.build,
+                        releasedAt: record.releasedAt ?? release.releasedAt,
                         isCurrent: false,
                         channel: .publicBeta,
                         isVirtualPublic: true
@@ -247,7 +245,8 @@ enum RoadmapSeriesBuilder {
 
         var edges: [RoadmapEdge] = []
 
-        // Sequential edges per lane
+        // Each lane is one uninterrupted left-to-right stream. The graph never wraps to a
+        // second row; a long series grows horizontally and is navigated by pan/zoom.
         for lane in RoadmapLane.allCases {
             let ordered = nodes.filter { $0.lane == lane }.sorted(by: nodeSort)
             for i in 0 ..< max(0, ordered.count - 1) {
@@ -261,7 +260,7 @@ enum RoadmapSeriesBuilder {
             }
         }
 
-        // Cross-lane: same release ID dev → public (vertical after layout sync)
+        // Same build: Developer Beta -> confirmed Public Beta.
         let byRelease = Dictionary(grouping: nodes, by: \.releaseID)
         for (_, group) in byRelease {
             if let dev = group.first(where: { $0.lane == .devBeta }),
@@ -273,28 +272,45 @@ enum RoadmapSeriesBuilder {
             }
         }
 
-        // Handoff to release/RC: prefer last **public** beta on/before that date; else last dev beta.
-        // Skip if no temporal prior (avoids lines that run “backwards” after layout).
+        // Per marketing train (26.0, 26.1, ...), merge the final Public/Developer Beta into
+        // the first RC, or directly into the first release when no RC exists.
         let releaseNodes = nodes.filter { $0.lane == .release }.sorted(by: nodeSort)
         let publicBetas = nodes.filter { $0.lane == .publicBeta }.sorted(by: nodeSort)
         let devBetas = nodes.filter { $0.lane == .devBeta }.sorted(by: nodeSort)
 
-        for rel in releaseNodes {
-            guard let relDate = rel.releasedAt else { continue }
-            let priorPublic = publicBetas.last { ($0.releasedAt ?? .distantPast) <= relDate }
-            let priorDev = devBetas.last { ($0.releasedAt ?? .distantPast) <= relDate }
-            // Prefer public handoff when available; only one edge per release.
+        let formalByTrack = Dictionary(grouping: releaseNodes) { marketingTrack($0.version) }
+        for (track, formalNodes) in formalByTrack {
+            guard let track else { continue }
+            let orderedFormal = formalNodes.sorted(by: nodeSort)
+            guard let entry = orderedFormal.first(where: { $0.channel == .rc }) ?? orderedFormal.first,
+                  let entryDate = entry.releasedAt
+            else { continue }
+
+            let priorPublic = publicBetas.last {
+                marketingTrack($0.version) == track && ($0.releasedAt ?? .distantPast) <= entryDate
+            }
+            let priorDev = devBetas.last {
+                marketingTrack($0.version) == track && ($0.releasedAt ?? .distantPast) <= entryDate
+            }
             if let prior = priorPublic ?? priorDev {
-                // Must not hand off from a beta that is after this release in time (already filtered)
-                edges.append(RoadmapEdge(fromID: prior.id, toID: rel.id, kind: .branch))
+                edges.append(RoadmapEdge(fromID: prior.id, toID: entry.id, kind: .branch))
             }
         }
 
-        // BSI: nearest prior formal release only (no empty detours)
+        // BSI/RSR branches from the matching base release, not merely the nearest date.
         let securityNodes = nodes.filter { $0.lane == .security }.sorted(by: nodeSort)
         for sec in securityNodes {
             guard let secDate = sec.releasedAt else { continue }
-            if let prior = releaseNodes.last(where: { ($0.releasedAt ?? .distantPast) <= secDate }) {
+            let baseVersion = versionNumber(sec.version)
+            let exact = releaseNodes.last {
+                versionNumber($0.version) == baseVersion
+                    && ($0.releasedAt ?? .distantPast) <= secDate
+            }
+            let sameTrack = releaseNodes.last {
+                marketingTrack($0.version) == marketingTrack(sec.version)
+                    && ($0.releasedAt ?? .distantPast) <= secDate
+            }
+            if let prior = exact ?? sameTrack {
                 edges.append(RoadmapEdge(fromID: prior.id, toID: sec.id, kind: .branch))
             }
         }
@@ -347,6 +363,7 @@ enum RoadmapSeriesBuilder {
 
         var uniqueDays: [Date] = []
         var daySeen = Set<TimeInterval>()
+        var nodeCountByDayLane: [String: Int] = [:]
         for node in graph.nodes {
             guard let d = node.releasedAt else { continue }
             let s = dayStart(d)
@@ -354,19 +371,26 @@ enum RoadmapSeriesBuilder {
             if daySeen.insert(t).inserted {
                 uniqueDays.append(s)
             }
+            let countKey = "\(t)|\(node.lane.rawValue)"
+            nodeCountByDayLane[countKey, default: 0] += 1
         }
         uniqueDays.sort()
 
-        // Assign X for each day: max(time-scaled, previous + minStep)
+        // Assign one variable-width column per day. A day with multiple nodes in one lane
+        // reserves enough horizontal slots so cards never overlap or force a wrapped row.
         var xForDay: [TimeInterval: CGFloat] = [:]
         var cursor = metrics.horizontalPadding
         for day in uniqueDays {
+            let timestamp = day.timeIntervalSince1970
             let ideal =
                 metrics.horizontalPadding
                 + CGFloat(day.timeIntervalSince(minDate) / 86_400) * pureScale
             let x = max(ideal, cursor)
-            xForDay[day.timeIntervalSince1970] = x
-            cursor = x + minStep
+            xForDay[timestamp] = x
+            let slots = RoadmapLane.allCases.reduce(1) { partial, lane in
+                max(partial, nodeCountByDayLane["\(timestamp)|\(lane.rawValue)", default: 0])
+            }
+            cursor = x + CGFloat(slots) * minStep
         }
         metrics.pxPerDay = pureScale
 
@@ -383,28 +407,14 @@ enum RoadmapSeriesBuilder {
                 base = cursor
             }
 
-            // Virtual public: lock to twin's X (same releaseID) for vertical alignment.
-            if node.isVirtualPublic, let twinX = xByID[node.releaseID] {
-                xByID[node.id] = twinX
-                continue
-            }
-
             var x = base
             if let d = node.releasedAt {
                 let key = "\(node.lane.rawValue)-\(dayStart(d).timeIntervalSince1970)"
                 let idx = sameDayLaneIndex[key, default: 0]
                 sameDayLaneIndex[key] = idx + 1
-                // Only fan within the same day+lane so different days never reorder.
-                x += CGFloat(idx) * 12
+                x += CGFloat(idx) * minStep
             }
             xByID[node.id] = x
-        }
-
-        // Second pass: virtual public that was processed before twin (order issue)
-        for node in graph.nodes where node.isVirtualPublic {
-            if let twinX = xByID[node.releaseID] {
-                xByID[node.id] = twinX
-            }
         }
 
         var frames: [RoadmapNodeFrame] = []
@@ -448,28 +458,31 @@ enum RoadmapSeriesBuilder {
                     via = [CGPoint(x: midX, y: start.y), CGPoint(x: midX, y: end.y)]
                 }
             case .branch:
-                if a.midY <= b.midY {
-                    start = CGPoint(x: a.midX, y: a.maxY)
-                    end = CGPoint(x: b.midX, y: b.minY)
-                } else {
-                    start = CGPoint(x: a.midX, y: a.minY)
-                    end = CGPoint(x: b.midX, y: b.maxY)
-                }
-                // Drop handoffs that would run backwards in X (visual garbage in empty space).
-                if end.x + 4 < start.x {
-                    continue
-                }
-                if abs(start.x - end.x) < 2 {
-                    via = [] // pure vertical
-                } else {
-                    // Orthogonal elbow: never go left of start when targeting forward.
-                    let slot = CGFloat(branchSlot % 4) * 8 - 12
-                    branchSlot += 1
-                    let midY = (start.y + end.y) / 2 + slot
+                if b.minX >= a.maxX + 8 {
+                    start = CGPoint(x: a.maxX, y: a.midY)
+                    end = CGPoint(x: b.minX, y: b.midY)
+                    let midX = (start.x + end.x) / 2
                     via = [
-                        CGPoint(x: start.x, y: midY),
-                        CGPoint(x: end.x, y: midY),
+                        CGPoint(x: midX, y: start.y),
+                        CGPoint(x: midX, y: end.y),
                     ]
+                } else {
+                    if a.midY <= b.midY {
+                        start = CGPoint(x: a.midX, y: a.maxY)
+                        end = CGPoint(x: b.midX, y: b.minY)
+                    } else {
+                        start = CGPoint(x: a.midX, y: a.minY)
+                        end = CGPoint(x: b.midX, y: b.maxY)
+                    }
+                    if abs(start.x - end.x) >= 2 {
+                        let slot = CGFloat(branchSlot % 4) * 8 - 12
+                        branchSlot += 1
+                        let midY = (start.y + end.y) / 2 + slot
+                        via = [
+                            CGPoint(x: start.x, y: midY),
+                            CGPoint(x: end.x, y: midY),
+                        ]
+                    }
                 }
             }
             edgePaths.append(
@@ -520,28 +533,17 @@ enum RoadmapSeriesBuilder {
         return lower.contains("public beta") || lower.contains("publicbeta") || lower.contains("公测")
     }
 
-    private static func publicDisplayVersion(_ version: String) -> String {
-        if looksPublicVersion(version) { return version }
-        if let range = version.range(of: #"beta\s*(\d+)"#, options: .regularExpression) {
-            let num = version[range].filter(\.isNumber)
-            let prefix = version.replacingOccurrences(
-                of: #"\s*beta\s*\d+.*"#,
-                with: "",
-                options: .regularExpression
-            )
-            if !num.isEmpty {
-                return "\(prefix.trimmingCharacters(in: .whitespaces)) Public Beta \(num)"
-            }
-        }
-        return "\(version) (Public)"
+    private static func versionNumber(_ version: String) -> String? {
+        guard let range = version.range(of: #"\d{1,2}(?:\.\d+)+"#, options: .regularExpression)
+        else { return nil }
+        return String(version[range])
     }
 
-    /// "26.0 beta 4" → "26.0"; "27.0 beta" → "27.0"
-    private static func marketingPrefix(_ version: String) -> String {
-        if let r = version.range(of: #"^\d+(?:\.\d+)*"#, options: .regularExpression) {
-            return String(version[r])
-        }
-        return version
+    private static func marketingTrack(_ version: String) -> String? {
+        guard let number = versionNumber(version) else { return nil }
+        let parts = number.split(separator: ".", maxSplits: 2)
+        guard parts.count >= 2 else { return nil }
+        return "\(parts[0]).\(parts[1])"
     }
 
     private static func idealXFallback(

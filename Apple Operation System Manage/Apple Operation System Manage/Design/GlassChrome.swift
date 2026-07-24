@@ -3,74 +3,26 @@
 //  Apple Operation System Manage
 //
 
-import AppKit
 import SwiftUI
 
 enum GlassChrome {
     static let sidebarWidth: CGFloat = 272
     static let corner: CGFloat = 22
     static let panelPadding: CGFloat = 14
-
-    /// True system vibrancy / liquid glass via NSVisualEffectView.
-    @ViewBuilder
-    static func panelBackground(cornerRadius: CGFloat = corner) -> some View {
-        LiquidGlassBackground(cornerRadius: cornerRadius, material: .hudWindow)
-    }
-
-    @ViewBuilder
-    static func chromeBackground(cornerRadius: CGFloat = corner) -> some View {
-        LiquidGlassBackground(cornerRadius: cornerRadius, material: .sidebar)
-    }
 }
 
-/// AppKit visual effect = real macOS translucent glass (works better than SwiftUI material alone).
-struct LiquidGlassBackground: View {
-    var cornerRadius: CGFloat = 22
-    var material: NSVisualEffectView.Material = .hudWindow
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(Color.clear)
-            .background {
-                VisualEffectView(material: material, blendingMode: .behindWindow)
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.45),
-                                Color.white.opacity(0.12),
-                                Color.white.opacity(0.04),
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
-            }
-            .shadow(color: .black.opacity(0.38), radius: 40, y: 16)
-            .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
-    }
-}
-
-struct VisualEffectView: NSViewRepresentable {
-    var material: NSVisualEffectView.Material
-    var blendingMode: NSVisualEffectView.BlendingMode
-
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = material
-        view.blendingMode = blendingMode
-        view.state = .followsWindowActiveState
-        view.isEmphasized = true
-        return view
-    }
-
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
-        nsView.material = material
-        nsView.blendingMode = blendingMode
+extension View {
+    func liquidGlassSurface(
+        cornerRadius: CGFloat = GlassChrome.corner,
+        tint: Color? = nil,
+        interactive: Bool = false
+    ) -> some View {
+        let baseGlass = Glass.regular.tint(tint)
+        let glass = interactive ? baseGlass.interactive() : baseGlass
+        return glassEffect(
+            glass,
+            in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        )
     }
 }
 

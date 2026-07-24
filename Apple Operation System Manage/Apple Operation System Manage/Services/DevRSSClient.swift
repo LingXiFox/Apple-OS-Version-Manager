@@ -9,13 +9,6 @@
 
 import Foundation
 
-struct PublicBetaHit: Sendable, Hashable {
-    let osStr: String
-    let build: String
-    let title: String
-    let source: String
-}
-
 enum DevRSSClientError: Error, LocalizedError {
     case httpStatus(Int)
     case emptyBody
@@ -35,16 +28,16 @@ actor DevRSSClient {
     private let userAgent =
         "AppleOSVersionManager/0.2 (macOS; info-display; +https://github.com/local)"
 
-    /// `iOS 27.0 Public Beta 2 (24A5390f)` / `iOS 27 Public Beta 2 (24A5390f)`
+    /// `iOS 27.0 Public Beta 2 (24A5390f)`
     private let publicWithBuild = try! NSRegularExpression(
         pattern:
-            #"(?i)(iOS|iPadOS|macOS|watchOS|tvOS|visionOS)\s+[\d.]*\s*Public\s+Beta(?:\s+(\d+))?\s*\(([^)]+)\)"#
+            #"(?i)(iOS|iPadOS|macOS|watchOS|tvOS|visionOS)\s+(\d+(?:\.\d+)*)\s+Public\s+Beta\s+(\d+)\s*\(([^)]+)\)"#
     )
 
-    /// Loose: OS + Public Beta + later build in same title
+    /// Loose: OS + version + Public Beta number + later build in the same title.
     private let publicLoose = try! NSRegularExpression(
         pattern:
-            #"(?i)(iOS|iPadOS|macOS)\s+[^\n(]*Public\s+Beta[^\n(]*\(([^)]+)\)"#
+            #"(?i)(iOS|iPadOS|macOS)\s+(\d+(?:\.\d+)*)[^\n(]*Public\s+Beta\s+(\d+)[^\n(]*\(([^)]+)\)"#
     )
 
     init(session: URLSession? = nil) {
@@ -62,8 +55,8 @@ actor DevRSSClient {
     }
 
     /// Aggregate hits from all sources.
-    func fetchPublicBetaHits() async throws -> [PublicBetaHit] {
-        var hits: [PublicBetaHit] = []
+    func fetchPublicBetaRecords() async throws -> [PublicBetaRecord] {
+        var hits: [PublicBetaRecord] = []
         hits += (try? await fetchFromDeveloperRSS()) ?? []
         hits += (try? await fetchFromMacRumors()) ?? []
         return dedupe(hits)
@@ -71,12 +64,12 @@ actor DevRSSClient {
 
     // MARK: - Developer RSS
 
-    private func fetchFromDeveloperRSS() async throws -> [PublicBetaHit] {
+    private func fetchFromDeveloperRSS() async throws -> [PublicBetaRecord] {
         let urls = [
             URL(string: "https://developer.apple.com/news/releases/rss/releases.rss")!,
             URL(string: "https://developer.apple.com/news/rss/news.rss")!,
         ]
-        var hits: [PublicBetaHit] = []
+        var hits: [PublicBetaRecord] = []
         for url in urls {
             guard let text = try? await getString(url) else { continue }
             for title in extractTitles(from: text) {
@@ -88,8 +81,8 @@ actor DevRSSClient {
 
     // MARK: - MacRumors (reliable for "Public Beta N" + build in article body)
 
-    private func fetchFromMacRumors() async throws -> [PublicBetaHit] {
-        var hits: [PublicBetaHit] = []
+    private func fetchFromMacRumors() async throws -> [PublicBetaRecord] {
+        var hits: [PublicBetaRecord] = []
 
         // Roundups for recent majors (current year cycle).
         let roundups = [
@@ -143,9 +136,10 @@ actor DevRSSClient {
         return urls
     }
 
-    private func parseMacRumorsArticle(url: URL, html: String) -> [PublicBetaHit] {
+    private func parseMacRumorsArticle(url: URL, html: String) -> [PublicBetaRecord] {
         let path = url.path.lowercased()
-        // Infer OS from slug
+        let headline = extractOpenGraphTitle(from: html)
+
         let osStr: String = {
             if path.contains("ipados") { return "iPadOS" }
             if path.contains("macos") || path.contains("sequoia") || path.contains("sonoma") {
@@ -157,10 +151,16 @@ actor DevRSSClient {
             return "iOS"
         }()
 
-        // Prefer explicit "build number is XXX" / "build XXX"
+        guard let version = inferVersion(path: path, headline: headline),
+              let betaNumber = inferBetaNumber(path: path, headline: headline),
+              let releasedAt = inferArticleDate(path: path)
+        else { return [] }
+
+        // Only accept an explicit firmware-style build. Articles without one are covered by
+        // the checked-in seed instead of guessing a Developer Beta mapping.
         let buildPatterns = [
-            #"(?i)build(?:\s*number)?\s*(?:is\s*)?([0-9][0-9A-Za-z]{4,})"#,
-            #"(?i)\(([0-9][0-9A-Za-z]{5,})\)"#,
+            #"(?i)(?:same\s+build\s+as[^()]{0,80}\(|build(?:\s*number)?\s*(?:is\s*)?)(\d{2}[A-Z]\d{2,}[A-Za-z]?)"#,
+            #"(?i)\((\d{2}[A-Z]\d{2,}[A-Za-z]?)\)"#,
         ]
         var builds: [String] = []
         for pat in buildPatterns {
@@ -168,63 +168,35 @@ actor DevRSSClient {
             let range = NSRange(html.startIndex..., in: html)
             re.enumerateMatches(in: html, range: range) { match, _, _ in
                 guard let match, let r = Range(match.range(at: 1), in: html) else { return }
-                let b = String(html[r])
-                // Filter noise: only look like Apple build ids (digit + letter mix)
-                if b.range(of: #"^\d{1,2}[A-Z]"#, options: .regularExpression) != nil {
-                    builds.append(b)
-                }
+                builds.append(String(html[r]))
             }
         }
 
-        // Dedup preserve order
         var seen = Set<String>()
         builds = builds.filter { seen.insert($0).inserted }
-
-        // Prefer Apple firmware-style builds (e.g. 24A5390f). Comments often have the number.
-        let preferred =
-            builds.first { $0.range(of: #"^\d{2}[A-Z]"#, options: .regularExpression) != nil }
-            ?? builds.first
-
-        // Fallback: comments like "same build as DB 3" → map via AppleDB device beta index is elsewhere;
-        // slug public-beta-1 without build: leave empty (seed covers known).
-        guard let build = preferred else {
-            // Heuristic from community: iOS 27 PB1 ≈ Dev Beta 3
-            if path.contains("ios-27") && path.contains("public-beta-1") {
-                return [
-                    PublicBetaHit(
-                        osStr: "iOS",
-                        build: "24A5380h",
-                        title: "iOS 27 Public Beta 1 (24A5380h)",
-                        source: "macrumors-heuristic"
-                    ),
-                    PublicBetaHit(
-                        osStr: "iPadOS",
-                        build: "24A5380h",
-                        title: "iPadOS 27 Public Beta 1 (24A5380h)",
-                        source: "macrumors-heuristic"
-                    ),
-                ]
-            }
-            return []
-        }
-
-        let title: String = {
-            if let m = path.range(of: #"public-beta-(\d+)"#, options: .regularExpression) {
-                let num = path[m].filter(\.isNumber)
-                return "\(osStr) Public Beta \(num.isEmpty ? "?" : num) (\(build))"
-            }
-            return "\(osStr) Public Beta (\(build))"
-        }()
+        guard let build = builds.first else { return [] }
 
         var hits = [
-            PublicBetaHit(osStr: osStr, build: build, title: title, source: "macrumors")
+            PublicBetaRecord(
+                osStr: osStr,
+                version: version,
+                betaNumber: betaNumber,
+                build: build,
+                releasedAt: releasedAt,
+                title: "\(osStr) \(version) Public Beta \(betaNumber) (\(build))",
+                source: "macrumors"
+            )
         ]
-        if osStr == "iOS" {
+
+        if osStr == "iOS", headline.localizedCaseInsensitiveContains("iPadOS") {
             hits.append(
-                PublicBetaHit(
+                PublicBetaRecord(
                     osStr: "iPadOS",
+                    version: version,
+                    betaNumber: betaNumber,
                     build: build,
-                    title: title.replacingOccurrences(of: "iOS", with: "iPadOS"),
+                    releasedAt: releasedAt,
+                    title: "iPadOS \(version) Public Beta \(betaNumber) (\(build))",
                     source: "macrumors"
                 )
             )
@@ -232,32 +204,107 @@ actor DevRSSClient {
         return hits
     }
 
+    private func extractOpenGraphTitle(from html: String) -> String {
+        let pattern = #"<meta[^>]+property=[\"']og:title[\"'][^>]+content=[\"']([^\"']+)[\"']"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+              let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
+              let range = Range(match.range(at: 1), in: html)
+        else { return "" }
+        return String(html[range])
+    }
+
+    private func inferVersion(path: String, headline: String) -> String? {
+        let source = "\(path) \(headline)"
+        let pattern = #"(?i)(?:ios|ipados|macos(?:\s+tahoe)?)\D+(\d{1,2})[.-](\d+)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)),
+              let majorRange = Range(match.range(at: 1), in: source),
+              let minorRange = Range(match.range(at: 2), in: source)
+        else { return nil }
+        return "\(source[majorRange]).\(source[minorRange])"
+    }
+
+    private func inferBetaNumber(path: String, headline: String) -> Int? {
+        if let regex = try? NSRegularExpression(pattern: #"public-beta-(\d+)"#),
+           let match = regex.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)),
+           let range = Range(match.range(at: 1), in: path)
+        {
+            return Int(path[range])
+        }
+
+        let words = [
+            "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
+            "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9,
+        ]
+        let lower = headline.lowercased()
+        return words.first(where: { lower.contains($0.key) })?.value
+    }
+
+    private func inferArticleDate(path: String) -> Date? {
+        let pattern = #"/(\d{4})/(\d{2})/(\d{2})/"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)),
+              let yearRange = Range(match.range(at: 1), in: path),
+              let monthRange = Range(match.range(at: 2), in: path),
+              let dayRange = Range(match.range(at: 3), in: path)
+        else { return nil }
+        return PublicBetaRecord.parseDay("\(path[yearRange])-\(path[monthRange])-\(path[dayRange])")
+    }
+
     // MARK: - Title parsing
 
-    private func parsePublicTitles(_ title: String, source: String) -> [PublicBetaHit] {
+    private func parsePublicTitles(_ title: String, source: String) -> [PublicBetaRecord] {
         guard title.localizedCaseInsensitiveContains("Public Beta") else { return [] }
         let range = NSRange(title.startIndex..., in: title)
 
         if let match = publicWithBuild.firstMatch(in: title, range: range),
-           match.numberOfRanges >= 4,
+           match.numberOfRanges >= 5,
            let osR = Range(match.range(at: 1), in: title),
-           let buildR = Range(match.range(at: 3), in: title)
+           let versionR = Range(match.range(at: 2), in: title),
+           let betaR = Range(match.range(at: 3), in: title),
+           let buildR = Range(match.range(at: 4), in: title),
+           let betaNumber = Int(title[betaR])
         {
             let os = String(title[osR])
+            let version = String(title[versionR])
             let build = String(title[buildR]).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !build.isEmpty else { return [] }
-            return [PublicBetaHit(osStr: os, build: build, title: title, source: source)]
+            return [
+                PublicBetaRecord(
+                    osStr: os,
+                    version: version,
+                    betaNumber: betaNumber,
+                    build: build,
+                    releasedAt: nil,
+                    title: title,
+                    source: source
+                )
+            ]
         }
 
         if let match = publicLoose.firstMatch(in: title, range: range),
-           match.numberOfRanges >= 3,
+           match.numberOfRanges >= 5,
            let osR = Range(match.range(at: 1), in: title),
-           let buildR = Range(match.range(at: 2), in: title)
+           let versionR = Range(match.range(at: 2), in: title),
+           let betaR = Range(match.range(at: 3), in: title),
+           let buildR = Range(match.range(at: 4), in: title),
+           let betaNumber = Int(title[betaR])
         {
             let os = String(title[osR])
+            let version = String(title[versionR])
             let build = String(title[buildR]).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !build.isEmpty else { return [] }
-            return [PublicBetaHit(osStr: os, build: build, title: title, source: source)]
+            return [
+                PublicBetaRecord(
+                    osStr: os,
+                    version: version,
+                    betaNumber: betaNumber,
+                    build: build,
+                    releasedAt: nil,
+                    title: title,
+                    source: source
+                )
+            ]
         }
         return []
     }
@@ -284,25 +331,13 @@ actor DevRSSClient {
         return titles
     }
 
-    private func dedupe(_ hits: [PublicBetaHit]) -> [PublicBetaHit] {
+    private func dedupe(_ hits: [PublicBetaRecord]) -> [PublicBetaRecord] {
         var seen = Set<String>()
-        var out: [PublicBetaHit] = []
+        var out: [PublicBetaRecord] = []
         for h in hits {
-            let k = "\(h.osStr)|\(normalizeBuildID(h.build))"
-            if seen.insert(k).inserted { out.append(h) }
+            if seen.insert(h.key).inserted { out.append(h) }
         }
         return out
-    }
-
-    /// Nonisolated build normalizer (safe from any actor).
-    nonisolated private func normalizeBuildID(_ build: String) -> String {
-        var b = build
-        for suffix in ["-RC", "-RC-sim", "-sim", "-SDK", "-GM", "-pulled"] {
-            if b.hasSuffix(suffix) {
-                b = String(b.dropLast(suffix.count))
-            }
-        }
-        return b
     }
 
     private func getString(_ url: URL) async throws -> String {
@@ -319,84 +354,5 @@ actor DevRSSClient {
             throw DevRSSClientError.emptyBody
         }
         return text
-    }
-}
-
-// MARK: - Index
-
-@MainActor
-final class PublicBetaIndex {
-    static let shared = PublicBetaIndex()
-
-    private(set) var keys: Set<String> = []
-    private(set) var lastFetchAt: Date?
-    private(set) var lastHitCount: Int = 0
-    private(set) var lastSources: [String] = []
-    private var seedLoaded = false
-
-    init() {
-        loadSeedIfNeeded()
-    }
-
-    func loadSeedIfNeeded() {
-        guard !seedLoaded else { return }
-        seedLoaded = true
-        guard let url = Bundle.main.url(forResource: "public_beta_builds", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let arr = obj["keys"] as? [String]
-        else { return }
-        keys.formUnion(arr)
-    }
-
-    func replaceAll(hits: [PublicBetaHit]) {
-        loadSeedIfNeeded()
-        var next = keys
-        var sources = Set<String>()
-        for hit in hits {
-            next.insert(Self.key(osStr: hit.osStr, build: hit.build))
-            sources.insert(hit.source)
-            if hit.osStr == "iOS" {
-                next.insert(Self.key(osStr: "iPadOS", build: hit.build))
-            }
-        }
-        keys = next
-        lastFetchAt = .now
-        lastHitCount = hits.count
-        lastSources = Array(sources).sorted()
-    }
-
-    func mergeHits(_ hits: [PublicBetaHit]) {
-        loadSeedIfNeeded()
-        var sources = Set(lastSources)
-        for hit in hits {
-            keys.insert(Self.key(osStr: hit.osStr, build: hit.build))
-            sources.insert(hit.source)
-            if hit.osStr == "iOS" {
-                keys.insert(Self.key(osStr: "iPadOS", build: hit.build))
-            }
-        }
-        lastFetchAt = .now
-        lastHitCount = max(lastHitCount, hits.count)
-        lastSources = Array(sources).sorted()
-    }
-
-    func contains(osStr: String, build: String) -> Bool {
-        loadSeedIfNeeded()
-        return keys.contains(Self.key(osStr: osStr, build: Self.normalizeBuild(build)))
-    }
-
-    static func key(osStr: String, build: String) -> String {
-        "\(osStr)|\(normalizeBuild(build))"
-    }
-
-    static func normalizeBuild(_ build: String) -> String {
-        var b = build
-        for suffix in ["-RC", "-RC-sim", "-sim", "-SDK", "-GM", "-pulled"] {
-            if b.hasSuffix(suffix) {
-                b = String(b.dropLast(suffix.count))
-            }
-        }
-        return b
     }
 }

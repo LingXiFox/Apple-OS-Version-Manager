@@ -1,12 +1,17 @@
 # Apple OS Version Manager
 
-苹果操作系统版本管理 / 时间线工具。
+面向 macOS 27 的苹果操作系统版本路线图工具。
 
-聚合 **版本发布时间、版本名/号、Build、IPSW 下载途径、包大小、Beta/RC/正式版通道、后台安全改进（BSI）**，以时间轴方式浏览。
+聚合版本发布日期、版本号、Build、IPSW 下载、包大小、Beta/RC/正式版通道与后台安全改进（BSI），并按大版本系列展示为可缩放、可跳转的横向时间轴。
 
-## 当前状态
+## 功能
 
-**Phase 3 完成**：按大版本系列分图的横向泳道路线图（iOS 18 / 26 / 27… 各一张图）。
+- 覆盖 iOS、iPadOS、macOS、watchOS、tvOS、visionOS、AirPods 与 audioOS
+- 开发者测试版、公测版、正式版及后台安全补丁分泳道展示
+- 左侧版本目录搜索与节点定位，画布支持拖动、滚轮缩放和连续节点切换
+- 节点详情展示发布日期、签名状态、设备兼容性与 IPSW/OTA 下载入口
+- 启动时自动增量同步，并利用 ETag 与 Last-Modified 减少重复下载
+- 原生 SwiftUI Liquid Glass 界面，支持浅色与深色外观
 
 | 文档 | 内容 |
 |------|------|
@@ -26,19 +31,26 @@
 
 **侧重**：信息展示（时间轴 / 元数据）。**不做**：镜像/托管 IPSW；仅深链 Apple CDN。
 
-## 运行
+## 系统要求
+
+- macOS 27 或更高版本
+- Apple Silicon Mac
+- 从源码构建需要 Xcode 27 或更高版本
+
+## 构建与运行
 
 1. 用 Xcode 打开 `Apple Operation System Manage/Apple Operation System Manage.xcodeproj`
-2. Run（macOS）
-3. 点击工具栏 **刷新目录**（AppleDB ~40MB + 增强步骤）
-4. 默认 **时间轴** 视图；可切换 **列表**
+2. 选择 `Apple Operation System Manage` scheme
+3. 在 macOS 目标上运行
+
+也可以使用项目脚本：
+
+```bash
+./script/build_and_run.sh --verify
+```
 
 ## 探活脚本
 
 ```bash
 python3 scripts/p0/probe_sources.py
 ```
-
-## 下一步
-
-**Phase 4（可选）**：跨泳道分叉边、Public Beta 识别增强、滚到当前可用、导出。

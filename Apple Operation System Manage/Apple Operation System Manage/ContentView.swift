@@ -8,27 +8,21 @@
 import SwiftData
 import SwiftUI
 
-private enum CatalogViewMode: String, CaseIterable, Identifiable {
-    case roadmap
-    case list
-    var id: String { rawValue }
-}
-
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.colorScheme) private var colorScheme
-
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selection: String?
-    @State private var searchText = ""
     @State private var roadmapOS = "iOS"
     @State private var selectedSeriesKey: String?
-    @State private var selectedPlatforms: Set<String> = ["iOS", "iPadOS", "macOS"]
-    @State private var selectedChannels: Set<String> = Set(ReleaseChannel.browseable.map(\.rawValue))
-    @State private var viewMode: CatalogViewMode = .roadmap
     @State private var showSDKSimulator = false
     @State private var sidebarCollapsed = false
+    @State private var roadmapSearchText = ""
+    @State private var focusedRoadmapNodeID: String?
+    @State private var roadmapFocusSequence = 0
+    @State private var roadmapFocusRequest: RoadmapFocusRequest?
 
     @State private var isRefreshing = false
+    @State private var automaticSyncScheduled = false
     @State private var progress = IngestProgress.idle
     @State private var bannerMessage: String?
     @State private var bannerIsError = false
@@ -54,6 +48,11 @@ struct ContentView: View {
         return allReleases.first(where: { $0.id == selection })
     }
 
+    private var selectedRoadmapNode: RoadmapNode? {
+        guard let focusedRoadmapNodeID else { return nil }
+        return activeGraph?.nodes.first(where: { $0.id == focusedRoadmapNodeID })
+    }
+
     private var activeSeriesKey: String? {
         if let selectedSeriesKey,
            seriesListCache.contains(where: { $0.key == selectedSeriesKey }) {
@@ -66,6 +65,27 @@ struct ContentView: View {
         guard let key = activeSeriesKey else { return nil }
         if let cached = graphCache[key] { return cached }
         return buildGraph(for: key)
+    }
+
+    private var activeRoadmapNodes: [RoadmapNode] {
+        (activeGraph?.nodes ?? []).sorted { lhs, rhs in
+            switch (lhs.releasedAt, rhs.releasedAt) {
+            case let (left?, right?) where left != right:
+                return left > right
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            default:
+                if lhs.version != rhs.version {
+                    return lhs.version.localizedStandardCompare(rhs.version) == .orderedDescending
+                }
+                if lhs.lane != rhs.lane {
+                    return lhs.lane.rawValue < rhs.lane.rawValue
+                }
+                return lhs.build.localizedStandardCompare(rhs.build) == .orderedDescending
+            }
+        }
     }
 
     private let platformChoices = [
@@ -85,68 +105,52 @@ struct ContentView: View {
     }
 
     var body: some View {
-        ZStack {
-            stageLayer
-            sidebarLayer
-            detailLayer
-            collapseButtonLayer
-            toastLayer
+        GlassEffectContainer(spacing: 12) {
+            ZStack {
+                stageLayer
+                sidebarLayer
+                detailLayer
+                collapseButtonLayer
+                toastLayer
+            }
         }
         .onAppear {
             rebuildAllCaches()
             Task { await fetchPublicBetaRSS() }
+            scheduleAutomaticCatalogSyncIfNeeded()
         }
         .onChange(of: allReleases.count) { _, _ in rebuildAllCaches() }
         .onChange(of: roadmapOS) { _, _ in
-            selectedSeriesKey = nil
-            selection = nil
-            rebuildAllCaches()
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                selectedSeriesKey = nil
+                selection = nil
+                focusedRoadmapNodeID = nil
+                roadmapFocusRequest = nil
+                rebuildAllCaches()
+            }
         }
         .onChange(of: showSDKSimulator) { _, _ in rebuildAllCaches() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                scheduleAutomaticCatalogSyncIfNeeded()
+            }
+        }
     }
 
     // MARK: - Layers
 
-    @ViewBuilder
     private var stageLayer: some View {
-        if viewMode == .roadmap {
-            SeriesRoadmapView(
-                graph: activeGraph,
-                selection: $selection,
-                seriesKey: activeSeriesKey
-            )
-            .ignoresSafeArea()
-        } else {
-            listStage
-                .ignoresSafeArea()
-        }
-    }
-
-    private var listStage: some View {
-        ZStack {
-            stageBackground
-            InfiniteGridBackground(offset: .zero, zoom: 1, colorScheme: colorScheme)
-            ReleaseListView(
-                selection: $selection,
-                platforms: selectedPlatforms,
-                channels: selectedChannels,
-                searchText: searchText
-            )
-            .scrollContentBackground(.hidden)
-            .padding(.leading, sidebarCollapsed ? 28 : GlassChrome.sidebarWidth + 32)
-            .padding([.trailing, .vertical], 16)
-            .searchable(text: $searchText, prompt: "版本号 / Build")
-        }
-    }
-
-    private var stageBackground: some View {
-        LinearGradient(
-            colors: colorScheme == .dark
-                ? [Color(red: 0.07, green: 0.08, blue: 0.11), Color(red: 0.03, green: 0.04, blue: 0.06)]
-                : [Color(red: 0.94, green: 0.95, blue: 0.97), Color(red: 0.88, green: 0.90, blue: 0.93)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
+        SeriesRoadmapView(
+            graph: activeGraph,
+            focusedNodeID: $focusedRoadmapNodeID,
+            sidebarCollapsed: $sidebarCollapsed,
+            seriesKey: activeSeriesKey,
+            focusRequest: roadmapFocusRequest,
+            onSelectNode: focusRoadmapNode
         )
+        .ignoresSafeArea()
     }
 
     @ViewBuilder
@@ -164,10 +168,10 @@ struct ContentView: View {
 
     @ViewBuilder
     private var detailLayer: some View {
-        if viewMode == .roadmap, let release = selectedRelease {
+        if let release = selectedRelease {
             HStack {
                 Spacer()
-                FloatingDetailPanel(release: release) {
+                FloatingDetailPanel(release: release, roadmapNode: selectedRoadmapNode) {
                     selection = nil
                 }
                 .padding(GlassChrome.panelPadding)
@@ -185,10 +189,10 @@ struct ContentView: View {
                 } label: {
                     Image(systemName: "sidebar.left")
                         .font(.title3)
-                        .padding(12)
-                        .background { GlassChrome.panelBackground(cornerRadius: 14) }
+                        .frame(width: 38, height: 38)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
                 .padding(GlassChrome.panelPadding)
                 Spacer()
             }
@@ -207,7 +211,11 @@ struct ContentView: View {
                     .font(.subheadline)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .background { GlassChrome.panelBackground(cornerRadius: 12) }
+                    .liquidGlassSurface(
+                        cornerRadius: 12,
+                        tint: bannerIsError ? Color.red.opacity(0.18) : nil,
+                        interactive: true
+                    )
                     .onTapGesture { self.bannerMessage = nil }
             }
         }
@@ -231,111 +239,32 @@ struct ContentView: View {
                     sidebarCollapsed = true
                 } label: {
                     Image(systemName: "sidebar.leading")
-                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .help("收起侧栏")
             }
             .padding(16)
 
-            Picker("模式", selection: $viewMode) {
-                Text("路线图").tag(CatalogViewMode.roadmap)
-                Text("列表").tag(CatalogViewMode.list)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 14)
-            .padding(.bottom, 12)
-
             Divider().opacity(0.3)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if viewMode == .roadmap {
-                        Text("平台")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        // Multi-row chips — iOS / iPad / Mac / Watch / TV / Vision / AirPods
-                        LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 72), spacing: 6)],
-                            spacing: 6
-                        ) {
-                            ForEach(platformChoices, id: \.self) { key in
-                                let on = roadmapOS == key
-                                Button {
-                                    roadmapOS = key
-                                } label: {
-                                    Text(platformLabel(key))
-                                        .font(.caption2.weight(on ? .semibold : .regular))
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.7)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 6)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .fill(on ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.06))
-                                        )
-                                        .overlay {
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .strokeBorder(
-                                                    on ? Color.accentColor.opacity(0.6) : Color.clear,
-                                                    lineWidth: 1
-                                                )
-                                        }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-
-                        Text("系列（一张图）")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 4)
-
-                        if seriesListCache.isEmpty {
-                            Text(allReleases.isEmpty ? "请先刷新目录" : "无系列")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(seriesListCache) { series in
-                                seriesRow(series)
-                            }
-                        }
-
-                        Toggle("显示 SDK / 模拟器", isOn: $showSDKSimulator)
-                            .controlSize(.small)
-                            .padding(.top, 8)
-
-                        Text(publicBetaStatusLine)
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        Text("平台筛选")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        ForEach(["iOS", "iPadOS", "macOS"], id: \.self) { key in
-                            Toggle(key, isOn: bindingPlatform(key))
-                                .toggleStyle(.checkbox)
-                        }
-                    }
-
-                    Divider().opacity(0.25)
-
-                    LabeledContent("本地") {
-                        Text("\(allReleases.count)").monospacedDigit()
-                    }
-                    LabeledContent("当前可用") {
-                        Text("\(currentCount)").monospacedDigit()
-                    }
-                    if let snap = snapshots.first, let msg = snap.lastMessage {
-                        Text(msg)
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(14)
-            }
+            RoadmapSidebarContent(
+                platforms: platformChoices,
+                selectedPlatform: $roadmapOS,
+                series: seriesListCache,
+                selectedSeriesKey: activeSeriesKey,
+                nodes: activeRoadmapNodes,
+                focusedNodeID: focusedRoadmapNodeID,
+                searchText: $roadmapSearchText,
+                showSDKSimulator: $showSDKSimulator,
+                publicBetaStatus: publicBetaStatusLine,
+                localCount: allReleases.count,
+                currentCount: currentCount,
+                snapshotMessage: snapshots.first?.lastMessage,
+                onSelectSeries: selectSeries,
+                onSelectNode: focusRoadmapNode
+            )
+            .frame(maxHeight: .infinity)
 
             Divider().opacity(0.3)
 
@@ -351,78 +280,25 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .controlSize(.large)
             .disabled(isRefreshing)
             .padding(14)
         }
         .frame(width: GlassChrome.sidebarWidth)
         .frame(maxHeight: .infinity)
-        .background { GlassChrome.chromeBackground() }
-    }
-
-    private func seriesRow(_ series: RoadmapSeriesInfo) -> some View {
-        let active = series.key == activeSeriesKey
-        return Button {
-            selectSeries(series.key)
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(series.title)
-                        .font(.body.weight(active ? .semibold : .regular))
-                        .foregroundStyle(.primary)
-                    Text("\(series.nodeCount) 节点")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if active {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Color.accentColor)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(active ? Color.accentColor.opacity(0.16) : Color.clear)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func bindingPlatform(_ key: String) -> Binding<Bool> {
-        Binding(
-            get: { selectedPlatforms.contains(key) },
-            set: { on in
-                if on { selectedPlatforms.insert(key) }
-                else { selectedPlatforms.remove(key) }
-            }
-        )
+        .liquidGlassSurface(interactive: true)
     }
 
     // MARK: - Cache / data
 
     private var publicBetaStatusLine: String {
-        let n = PublicBetaIndex.shared.keys.count
+        let n = PublicBetaIndex.shared.recordCount
         let sources = PublicBetaIndex.shared.lastSources
         if sources.isEmpty {
             return "公测索引 \(n)（seed）"
         }
         return "公测索引 \(n) · \(sources.joined(separator: "+"))"
-    }
-
-    private func platformLabel(_ key: String) -> String {
-        switch key {
-        case "visionOS": return "Vision"
-        case "watchOS": return "Watch"
-        case "tvOS": return "tvOS"
-        case "audioOS": return "HomePod"
-        case "AirPods": return "AirPods"
-        case "iPadOS": return "iPad"
-        default: return key
-        }
     }
 
     private func rebuildAllCaches() {
@@ -469,13 +345,20 @@ struct ContentView: View {
         return RoadmapSeriesBuilder.buildGraph(
             from: source,
             seriesKey: key,
-            options: opts
+            options: opts,
+            publicBetas: PublicBetaIndex.shared.snapshot()
         )
     }
 
     private func selectSeries(_ key: String) {
-        selectedSeriesKey = key
-        selection = nil
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            selectedSeriesKey = key
+            selection = nil
+            focusedRoadmapNodeID = nil
+            roadmapFocusRequest = nil
+        }
         if graphCache[key] == nil, let graph = buildGraph(for: key) {
             var map = graphCache
             map[key] = graph
@@ -483,11 +366,38 @@ struct ContentView: View {
         }
     }
 
+    private func focusRoadmapNode(_ node: RoadmapNode) {
+        selection = node.releaseID
+        focusedRoadmapNodeID = node.id
+        roadmapFocusSequence += 1
+        roadmapFocusRequest = RoadmapFocusRequest(
+            nodeID: node.id,
+            sequence: roadmapFocusSequence
+        )
+    }
+
+    private let automaticCatalogRefreshInterval: TimeInterval = 6 * 60 * 60
+
+    private func scheduleAutomaticCatalogSyncIfNeeded() {
+        guard !automaticSyncScheduled, !isRefreshing else { return }
+        if let lastSuccessAt = snapshots.first?.lastSuccessAt,
+           Date().timeIntervalSince(lastSuccessAt) < automaticCatalogRefreshInterval
+        {
+            return
+        }
+
+        automaticSyncScheduled = true
+        Task {
+            await refreshCatalog(isAutomatic: true)
+            automaticSyncScheduled = false
+        }
+    }
+
     private func fetchPublicBetaRSS() async {
         do {
-            let hits = try await DevRSSClient.shared.fetchPublicBetaHits()
+            let records = try await DevRSSClient.shared.fetchPublicBetaRecords()
             await MainActor.run {
-                PublicBetaIndex.shared.mergeHits(hits)
+                PublicBetaIndex.shared.replaceLive(records: records)
                 rebuildAllCaches()
             }
         } catch {
@@ -507,14 +417,17 @@ struct ContentView: View {
         }
         .padding(14)
         .frame(maxWidth: 340, alignment: .leading)
-        .background { GlassChrome.panelBackground(cornerRadius: 16) }
+        .liquidGlassSurface(cornerRadius: 16)
     }
 
-    private func refreshCatalog() async {
+    private func refreshCatalog(isAutomatic: Bool = false) async {
+        guard !isRefreshing else { return }
         isRefreshing = true
         bannerMessage = nil
         progress = IngestProgress(phase: "准备…", fraction: 0, recordsImported: 0)
-        selection = nil
+        if !isAutomatic {
+            selection = nil
+        }
         do {
             let report = try await FirmwareIngestor().ingestCatalog(modelContext: modelContext) { p in
                 progress = p

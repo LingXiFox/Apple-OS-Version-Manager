@@ -12,8 +12,11 @@ import SwiftUI
 struct SeriesRoadmapView: View {
     /// Prebuilt graph (cheap). Layout runs with live viewport height.
     let graph: RoadmapSeriesGraph?
-    @Binding var selection: String?
+    @Binding var focusedNodeID: String?
+    @Binding var sidebarCollapsed: Bool
     var seriesKey: String?
+    var focusRequest: RoadmapFocusRequest?
+    var onSelectNode: (RoadmapNode) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -39,7 +42,7 @@ struct SeriesRoadmapView: View {
             }()
 
             ZStack {
-                backgroundGradient.ignoresSafeArea()
+                canvasBackground.ignoresSafeArea()
 
                 InfiniteGridBackground(
                     offset: pan,
@@ -60,19 +63,7 @@ struct SeriesRoadmapView: View {
                     laneLegendOverlay(laidOut: laidOut, viewport: geo.size)
                         .allowsHitTesting(false)
 
-                    // Stats top-trailing; zoom chrome bottom-trailing (user request).
                     VStack {
-                        HStack {
-                            Spacer()
-                            Text("\(laidOut.graph.nodes.count) 节点 · 公测 \(laidOut.graph.nodes.filter { $0.lane == .publicBeta }.count)")
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background { GlassChrome.chromeBackground(cornerRadius: 12) }
-                        }
-                        .padding(.top, 10)
-                        .padding(.trailing, 14)
-
                         Spacer()
 
                         HStack {
@@ -104,11 +95,22 @@ struct SeriesRoadmapView: View {
             .onChange(of: seriesKey) { _, newKey in
                 if newKey != lastSeriesKey {
                     lastSeriesKey = newKey
-                    zoom = 1
-                    zoomAtGestureStart = 1
-                    pan = CGSize(width: GlassChrome.sidebarWidth + 36, height: 24)
+                    pan.width = GlassChrome.sidebarWidth + 36
                     panStart = pan
                 }
+            }
+            .onChange(of: focusRequest) { _, request in
+                guard let request,
+                      let item = laidOut?.nodeFrames.first(where: { $0.node.id == request.nodeID })
+                else { return }
+                let sidebarEdge = GlassChrome.panelPadding + GlassChrome.sidebarWidth
+                let targetX = sidebarEdge + max(180, (geo.size.width - sidebarEdge) * 0.46)
+                let nextPanX = targetX - item.frame.midX * zoom
+                withAnimation(.spring(response: 0.38, dampingFraction: 1.0)) {
+                    pan.width = nextPanX
+                }
+                panStart = pan
+                panStart.width = nextPanX
             }
         }
     }
@@ -118,8 +120,7 @@ struct SeriesRoadmapView: View {
     private func installScrollWheelMonitor() {
         removeScrollWheelMonitor()
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
-            // Only zoom when our app is active and option/ctrl held OR pure vertical over window.
-            // Always treat vertical scroll as zoom on the canvas (product request).
+            guard shouldZoomCanvas(for: event) else { return event }
             let dy = event.scrollingDeltaY
             guard abs(dy) > 0.1 else { return event }
             // Ignore mostly-horizontal trackpad pans
@@ -127,13 +128,30 @@ struct SeriesRoadmapView: View {
                 return event
             }
             DispatchQueue.main.async {
-                let factor = 1.0 + dy * 0.012
+                let factor = 1.0 + dy * 0.004
                 let next = zoom * CGFloat(factor)
                 zoom = min(maxZoom, max(minZoom, next))
                 zoomAtGestureStart = zoom
             }
             return nil // consume so the view doesn't also scroll oddly
         }
+    }
+
+    private func shouldZoomCanvas(for event: NSEvent) -> Bool {
+        guard let window = event.window else { return false }
+        let sidebarBoundary = sidebarCollapsed
+            ? GlassChrome.panelPadding + 48
+            : GlassChrome.sidebarWidth + GlassChrome.panelPadding * 2
+        guard event.locationInWindow.x > sidebarBoundary else { return false }
+
+        guard let contentView = window.contentView else { return true }
+        let contentPoint = contentView.convert(event.locationInWindow, from: nil)
+        var hitView = contentView.hitTest(contentPoint)
+        while let view = hitView {
+            if view is NSScrollView { return false }
+            hitView = view.superview
+        }
+        return true
     }
 
     private func removeScrollWheelMonitor() {
@@ -204,17 +222,23 @@ struct SeriesRoadmapView: View {
 
                 let color: Color =
                     edge.edge.kind == .branch
-                    ? Color.cyan.opacity(0.5)
-                    : Color.primary.opacity(0.32)
+                    ? Color.primary.opacity(0.42)
+                    : Color.primary.opacity(0.34)
                 context.stroke(
                     path,
                     with: .color(color),
                     style: StrokeStyle(
-                        lineWidth: edge.edge.kind == .branch ? 1.5 : 1.35,
+                        lineWidth: edge.edge.kind == .branch ? 1.4 : 1.25,
                         lineCap: .square,
-                        lineJoin: .miter,
-                        dash: edge.edge.kind == .branch ? [4, 3] : []
+                        lineJoin: .miter
                     )
+                )
+
+                let previous = edge.via.last ?? edge.start
+                context.stroke(
+                    arrowHead(from: previous, to: edge.end),
+                    with: .color(color),
+                    style: StrokeStyle(lineWidth: 1.25, lineCap: .square, lineJoin: .miter)
                 )
             }
         }
@@ -224,15 +248,16 @@ struct SeriesRoadmapView: View {
 
     private func nodesLayer(_ laidOut: RoadmapLaidOutSeries) -> some View {
         ForEach(laidOut.nodeFrames) { item in
-            let selected = selection == item.node.releaseID
+            let selected = focusedNodeID == item.node.id
             Button {
-                selection = item.node.releaseID
+                onSelectNode(item.node)
             } label: {
                 RoadmapNodeCard(node: item.node, isSelected: selected)
             }
             .buttonStyle(.plain)
             .frame(width: item.frame.width, height: item.frame.height)
             .position(x: item.frame.midX, y: item.frame.midY)
+            .zIndex(selected ? 2 : 0)
         }
     }
 
@@ -266,14 +291,8 @@ struct SeriesRoadmapView: View {
 
     // MARK: - Chrome
 
-    private var backgroundGradient: some View {
-        LinearGradient(
-            colors: colorScheme == .dark
-                ? [Color(red: 0.07, green: 0.08, blue: 0.11), Color(red: 0.04, green: 0.05, blue: 0.07)]
-                : [Color(red: 0.93, green: 0.94, blue: 0.96), Color(red: 0.88, green: 0.90, blue: 0.93)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+    private var canvasBackground: some View {
+        Color(nsColor: .windowBackgroundColor)
     }
 
     private func zoomChrome(laidOut: RoadmapLaidOutSeries) -> some View {
@@ -297,12 +316,12 @@ struct SeriesRoadmapView: View {
                     panStart = pan
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .controlSize(.small)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background { GlassChrome.chromeBackground(cornerRadius: 16) }
+        .liquidGlassSurface(cornerRadius: 16, interactive: true)
         .zIndex(50)
     }
 
@@ -319,7 +338,7 @@ struct SeriesRoadmapView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background { GlassChrome.chromeBackground(cornerRadius: 10) }
+                .liquidGlassSurface(cornerRadius: 10)
                 .position(x: GlassChrome.sidebarWidth + 88, y: screenY)
                 .opacity(screenY > 50 && screenY < viewport.height - 24 ? 1 : 0)
             }
@@ -329,8 +348,30 @@ struct SeriesRoadmapView: View {
 
     private func axisLabel(_ date: Date) -> String {
         let f = DateFormatter()
-        f.dateFormat = "M/d"
+        f.dateFormat = "yyyy/M/d"
         return f.string(from: date)
+    }
+
+    private func arrowHead(from start: CGPoint, to end: CGPoint) -> Path {
+        let angle = atan2(end.y - start.y, end.x - start.x)
+        let length: CGFloat = 5
+        let spread: CGFloat = .pi / 6
+        var path = Path()
+        path.move(to: end)
+        path.addLine(
+            to: CGPoint(
+                x: end.x - length * cos(angle - spread),
+                y: end.y - length * sin(angle - spread)
+            )
+        )
+        path.move(to: end)
+        path.addLine(
+            to: CGPoint(
+                x: end.x - length * cos(angle + spread),
+                y: end.y - length * sin(angle + spread)
+            )
+        )
+        return path
     }
 }
 
@@ -340,12 +381,14 @@ private struct RoadmapNodeCard: View {
     let node: RoadmapNode
     let isSelected: Bool
 
+    private let selectionColor = Color(nsColor: .systemPink)
+
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(short(node.version))
+            Text(node.version)
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.58)
             Text(node.build)
                 .font(.caption2.monospaced())
                 .foregroundStyle(.secondary)
@@ -355,16 +398,20 @@ private struct RoadmapNodeCard: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .liquidGlassSurface(
+            cornerRadius: 8,
+            interactive: true
+        )
         .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(.regularMaterial)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(
-                            isSelected ? Color.accentColor : node.lane.tint.opacity(0.55),
-                            lineWidth: isSelected ? 2 : 1
-                        )
-                }
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isSelected ? selectionColor.opacity(0.30) : Color.clear)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(
+                    isSelected ? selectionColor : Color.clear,
+                    lineWidth: 2
+                )
         }
         .overlay(alignment: .topTrailing) {
             if node.isCurrent {
@@ -376,20 +423,22 @@ private struct RoadmapNodeCard: View {
                     .padding(5)
             }
         }
-        .shadow(color: .black.opacity(isSelected ? 0.25 : 0.12), radius: isSelected ? 10 : 4, y: 2)
-        .scaleEffect(isSelected ? 1.04 : 1)
-        .animation(.spring(response: 0.28, dampingFraction: 0.85), value: isSelected)
+        .shadow(
+            color: isSelected ? selectionColor.opacity(0.35) : .clear,
+            radius: isSelected ? 9 : 0,
+            y: 2
+        )
+        .scaleEffect(isSelected ? 1.055 : 1)
+        .animation(nil, value: isSelected)
     }
 
-    private func short(_ s: String) -> String {
-        s.count > 18 ? String(s.prefix(16)) + "…" : s
-    }
 }
 
 // MARK: - Floating detail
 
 struct FloatingDetailPanel: View {
     let release: FirmwareRelease
+    let roadmapNode: RoadmapNode?
     var onClose: () -> Void
 
     var body: some View {
@@ -399,28 +448,28 @@ struct FloatingDetailPanel: View {
                     Text(release.osStr)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text(release.version)
+                    Text(roadmapNode?.version ?? release.version)
                         .font(.headline)
                         .lineLimit(2)
                 }
                 Spacer()
                 Button(action: onClose) {
-                    Image(systemName: "xmark.circle.fill")
-                        .symbolRenderingMode(.hierarchical)
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
+                    Image(systemName: "xmark")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.small)
+                .help("关闭详情")
                 .keyboardShortcut(.cancelAction)
             }
             .padding(14)
 
             Divider().opacity(0.3)
 
-            ReleaseDetailView(release: release)
+            ReleaseDetailView(release: release, roadmapNode: roadmapNode)
                 .frame(maxHeight: 520)
         }
         .frame(width: 400)
-        .background { GlassChrome.chromeBackground(cornerRadius: 20) }
+        .liquidGlassSurface(cornerRadius: 20, interactive: true)
     }
 }

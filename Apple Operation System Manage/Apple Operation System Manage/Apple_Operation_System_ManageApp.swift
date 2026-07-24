@@ -22,14 +22,10 @@ struct Apple_Operation_System_ManageApp: App {
         do {
             return try ModelContainer(for: schema, configurations: [modelConfiguration])
         } catch {
-            // Schema migration during early development: wipe local store once.
-            let storeURL = modelConfiguration.url
-            try? FileManager.default.removeItem(at: storeURL)
-            do {
-                return try ModelContainer(for: schema, configurations: [modelConfiguration])
-            } catch {
-                fatalError("Could not create ModelContainer: \(error)")
-            }
+            fatalError(
+                "Could not create ModelContainer. The existing store was preserved at "
+                    + "\(modelConfiguration.url.path): \(error)"
+            )
         }
     }()
 

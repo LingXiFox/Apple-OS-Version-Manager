@@ -1,36 +1,37 @@
 {
-  "comment": "Confirmed Public Beta builds (os|build). Merged with live MacRumors + Developer RSS. Public Beta often reuses Developer Beta IPSW; AppleDB only marks beta:true.",
-  "keys": [
-    "iOS|24A5380h",
-    "iOS|24A5390f",
-    "iPadOS|24A5380h",
-    "iPadOS|24A5390f",
-    "iOS|23A5297m",
-    "iOS|23A5308g",
-    "iOS|23A5318f",
-    "iOS|23A5326a",
-    "iOS|23A5330a",
-    "iOS|23A5336a",
-    "iOS|23B5044i",
-    "iOS|23B5059e",
-    "iOS|23B5064e",
-    "iOS|23B5073a",
-    "iOS|23C5027i",
-    "iOS|23C5044b",
-    "iOS|23D5089e",
-    "iOS|23D5103d",
-    "iOS|23E5207q",
-    "iOS|23E5223k",
-    "iOS|23E5234a",
-    "iOS|23F5043g",
-    "iOS|23F5043h",
-    "iOS|23F5059e",
-    "iOS|23F5059b",
-    "iPadOS|23A5297m",
-    "iPadOS|23A5308g",
-    "iPadOS|23A5318f",
-    "iPadOS|23A5326a",
-    "iPadOS|23A5330a",
-    "iPadOS|23A5336a"
+  "comment": "Confirmed public beta records. Dates follow the published public release day; builds are cross-checked against AppleDB device builds.",
+  "records": [
+    { "platforms": ["iOS", "iPadOS"], "version": "26.0", "beta": 1, "build": "23A5297m", "released": "2025-07-24", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.0", "beta": 2, "build": "23A5308g", "released": "2025-08-07", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.0", "beta": 3, "build": "23A5318f", "released": "2025-08-14", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.0", "beta": 4, "build": "23A5326a", "released": "2025-08-18", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.0", "beta": 5, "build": "23A5330a", "released": "2025-08-25", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.0", "beta": 6, "build": "23A5336a", "released": "2025-09-02", "source": "appledb+macrumors" },
+
+    { "platforms": ["iOS", "iPadOS"], "version": "26.1", "beta": 1, "build": "23B5044l", "released": "2025-09-24", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.1", "beta": 2, "build": "23B5059e", "released": "2025-10-08", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.1", "beta": 3, "build": "23B5064e", "released": "2025-10-15", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.1", "beta": 4, "build": "23B5073a", "released": "2025-10-21", "source": "appledb+macrumors" },
+
+    { "platforms": ["iOS", "iPadOS"], "version": "26.2", "beta": 1, "build": "23C5027f", "released": "2025-11-07", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.2", "beta": 2, "build": "23C5033h", "released": "2025-11-13", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.2", "beta": 3, "build": "23C5044b", "released": "2025-11-19", "source": "appledb+macrumors" },
+
+    { "platforms": ["iOS", "iPadOS"], "version": "26.3", "beta": 1, "build": "23D5089e", "released": "2025-12-18", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.3", "beta": 2, "build": "23D5103d", "released": "2026-01-14", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.3", "beta": 3, "build": "23D5114d", "released": "2026-01-27", "source": "appledb+macrumors" },
+
+    { "platforms": ["iOS", "iPadOS"], "version": "26.4", "beta": 1, "build": "23E5207q", "released": "2026-02-18", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.4", "beta": 2, "build": "23E5218e", "released": "2026-02-24", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.4", "beta": 3, "build": "23E5223k", "released": "2026-03-06", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.4", "beta": 4, "build": "23E5234a", "released": "2026-03-10", "source": "appledb+macrumors" },
+
+    { "platforms": ["iOS", "iPadOS"], "version": "26.5", "beta": 1, "build": "23F5043k", "released": "2026-04-03", "source": "appledb+macrumors+9to5mac" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.5", "beta": 2, "build": "23F5054h", "released": "2026-04-15", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.5", "beta": 3, "build": "23F5059e", "released": "2026-04-22", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "26.5", "beta": 4, "build": "23F5069b", "released": "2026-04-29", "source": "appledb+macrumors" },
+
+    { "platforms": ["iOS", "iPadOS"], "version": "27.0", "beta": 1, "build": "24A5380h", "released": "2026-07-13", "source": "appledb+macrumors" },
+    { "platforms": ["iOS", "iPadOS"], "version": "27.0", "beta": 2, "build": "24A5390f", "released": "2026-07-22", "source": "appledb+macrumors" }
   ]
 }
