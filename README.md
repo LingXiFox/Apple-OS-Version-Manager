@@ -4,6 +4,18 @@
 
 聚合版本发布日期、版本号、Build、IPSW 下载、包大小、Beta/RC/正式版通道与后台安全改进（BSI），并按大版本系列展示为可缩放、可跳转的横向时间轴。
 
+![iOS 26 系列路线图：开发者测试版 / 公测版 / 正式版 / 后台安全补丁](./docs/screenshots/ios26-roadmap-verified.jpg)
+
+## 截图
+
+**开发者 ↔ 公测对齐**（同 Build 跨泳道虚线）
+
+![iOS 27 公测对齐](./docs/screenshots/align-public-glass.jpg)
+
+**侧栏系列目录 · 多平台切换**
+
+![侧栏系列目录与多平台切换](./docs/screenshots/glass-fullscreen-roadmap.jpg)
+
 ## 功能
 
 - 覆盖 iOS、iPadOS、macOS、watchOS、tvOS、visionOS、AirPods 与 audioOS
