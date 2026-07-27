@@ -120,6 +120,25 @@ final class FirmwareRelease {
     }
 }
 
+extension ReleaseSummary {
+    /// Snapshot a main-actor-bound SwiftData model into a Sendable value for graph building.
+    @MainActor
+    init(_ release: FirmwareRelease) {
+        self.init(
+            id: release.id,
+            osStr: release.osStr,
+            version: release.version,
+            build: release.build,
+            displayBuild: release.displayBuild,
+            channel: release.channel,
+            releasedAt: release.releasedAt,
+            isCurrent: release.isCurrent,
+            seriesMajor: release.seriesMajor,
+            seriesKey: release.seriesKey
+        )
+    }
+}
+
 @Model
 final class FirmwareAsset {
     var typeRaw: String

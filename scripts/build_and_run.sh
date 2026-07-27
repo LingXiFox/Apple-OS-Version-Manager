@@ -27,6 +27,10 @@ open_app() {
 }
 
 case "$MODE" in
+  build)
+    # Build only (CI / verification); the xcodebuild above already ran.
+    echo "Build finished: $APP_BUNDLE"
+    ;;
   run)
     open_app
     ;;
@@ -54,7 +58,7 @@ case "$MODE" in
     exit 1
     ;;
   *)
-    echo "usage: $0 [run|--debug|--logs|--telemetry|--verify]" >&2
+    echo "usage: $0 [build|run|--debug|--logs|--telemetry|--verify]" >&2
     exit 2
     ;;
 esac

@@ -24,7 +24,7 @@
 ## Automated checks
 
 ```bash
-swift scripts/verify_roadmap.swift   # OK
+./scripts/run_tests.sh               # compiles production sources + assertions
 xcodebuild … build                   # BUILD SUCCEEDED
 ```
 

@@ -65,7 +65,7 @@ actor GDMFClient {
 
     private let endpoint = URL(string: "https://gdmf.apple.com/v2/pmv")!
     private let session: URLSession
-    private let userAgent = "AppleOSVersionManager/0.1 (macOS; info-display)"
+    private let userAgent = AppHTTP.userAgent
 
     init(session: URLSession? = nil) {
         if let session {

@@ -60,14 +60,18 @@ struct InfiniteGridBackground: View {
 
             var major = Path()
             let majorStep = step * 4
-            var mx = ox
+            // Major lines must wrap on their own period; wrapping on `step` made them
+            // jump back every minor cell while panning (grid appeared to "swim").
+            let mox = offset.width.truncatingRemainder(dividingBy: majorStep)
+            let moy = offset.height.truncatingRemainder(dividingBy: majorStep)
+            var mx = mox
             if mx > 0 { mx -= majorStep }
             while mx < size.width + majorStep {
                 major.move(to: CGPoint(x: mx, y: 0))
                 major.addLine(to: CGPoint(x: mx, y: size.height))
                 mx += majorStep
             }
-            var my = oy
+            var my = moy
             if my > 0 { my -= majorStep }
             while my < size.height + majorStep {
                 major.move(to: CGPoint(x: 0, y: my))

@@ -6,7 +6,7 @@
 import Foundation
 import SwiftUI
 
-enum ReleaseChannel: String, CaseIterable, Identifiable, Codable, Sendable {
+nonisolated enum ReleaseChannel: String, CaseIterable, Identifiable, Codable, Sendable {
     case release
     case beta
     case publicBeta
@@ -29,11 +29,6 @@ enum ReleaseChannel: String, CaseIterable, Identifiable, Codable, Sendable {
         case .internalBuild: return "Internal"
         case .unknown: return "未知"
         }
-    }
-
-    /// Channels shown in filters / default browsing.
-    static var browseable: [ReleaseChannel] {
-        [.release, .beta, .publicBeta, .rc, .rsr, .bsi]
     }
 
     var tint: Color {
@@ -84,18 +79,6 @@ enum OSPlatform: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var displayName: String { rawValue }
 
-    /// AppleDB path segment for main dump (family slice).
-    var appleDBMainPath: String? {
-        switch self {
-        case .iOS, .iPadOS: return "iOS" // dump includes iPadOS; filter by osStr
-        case .macOS: return "macOS"
-        case .watchOS: return "watchOS"
-        case .tvOS: return "tvOS"
-        case .visionOS: return "visionOS"
-        case .other: return nil
-        }
-    }
-
     static func from(osStr: String) -> OSPlatform {
         switch osStr {
         case "iOS": return .iOS
@@ -107,9 +90,6 @@ enum OSPlatform: String, CaseIterable, Identifiable, Codable, Sendable {
         default: return .other
         }
     }
-
-    /// Platforms ingested in P1.
-    static var phase1Targets: [OSPlatform] { [.iOS, .macOS] }
 }
 
 enum AssetType: String, Codable, Sendable {

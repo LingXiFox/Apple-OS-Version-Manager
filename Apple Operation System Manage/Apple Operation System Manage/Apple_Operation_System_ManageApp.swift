@@ -22,10 +22,32 @@ struct Apple_Operation_System_ManageApp: App {
         do {
             return try ModelContainer(for: schema, configurations: [modelConfiguration])
         } catch {
-            fatalError(
-                "Could not create ModelContainer. The existing store was preserved at "
-                    + "\(modelConfiguration.url.path): \(error)"
+            // The local catalog is fully re-downloadable from AppleDB, so a store that
+            // fails to open (e.g. incompatible schema) is dropped and recreated instead
+            // of crashing the app.
+            NSLog(
+                "ModelContainer failed (%@); recreating store at %@",
+                String(describing: error),
+                modelConfiguration.url.path
             )
+            let storePath = modelConfiguration.url.path
+            for suffix in ["", "-shm", "-wal"] {
+                try? FileManager.default.removeItem(atPath: storePath + suffix)
+            }
+            if let recreated = try? ModelContainer(
+                for: schema,
+                configurations: [modelConfiguration]
+            ) {
+                return recreated
+            }
+
+            // Last resort: keep the app usable for this session without persistence.
+            let memoryOnly = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+            do {
+                return try ModelContainer(for: schema, configurations: [memoryOnly])
+            } catch {
+                fatalError("Could not create even an in-memory ModelContainer: \(error)")
+            }
         }
     }()
 

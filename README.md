@@ -7,7 +7,7 @@
 ## 功能
 
 - 覆盖 iOS、iPadOS、macOS、watchOS、tvOS、visionOS、AirPods 与 audioOS
-- 开发者测试版、公测版、正式版及后台安全补丁分泳道展示
+- 开发者测试版、正式版及后台安全补丁分泳道展示
 - 左侧版本目录搜索与节点定位，画布支持拖动、滚轮缩放和连续节点切换
 - 节点详情展示发布日期、签名状态、设备兼容性与 IPSW/OTA 下载入口
 - 启动时自动增量同步，并利用 ETag 与 Last-Modified 减少重复下载
@@ -46,11 +46,13 @@
 也可以使用项目脚本：
 
 ```bash
-./script/build_and_run.sh --verify
+./scripts/build_and_run.sh --verify   # 构建并启动验证
+./scripts/build_and_run.sh build      # 仅构建
 ```
 
-## 探活脚本
+## 测试与探活
 
 ```bash
-python3 scripts/p0/probe_sources.py
+./scripts/run_tests.sh                # 编译生产源码并运行逻辑断言
+python3 scripts/p0/probe_sources.py   # 数据源探活
 ```

@@ -223,13 +223,3 @@ struct ReleaseDetailView: View {
         }
     }
 }
-
-struct ReleaseDetailEmptyView: View {
-    var body: some View {
-        ContentUnavailableView {
-            Label("选择一个版本", systemImage: "clock.arrow.circlepath")
-        } description: {
-            Text("在左侧时间列表中点选版本，查看发布时间、包大小与 IPSW 外链。")
-        }
-    }
-}

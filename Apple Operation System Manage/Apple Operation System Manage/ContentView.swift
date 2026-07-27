@@ -37,10 +37,7 @@ struct ContentView: View {
     @Query private var snapshots: [IngestSnapshot]
 
     private var buildOptions: RoadmapBuildOptions {
-        RoadmapBuildOptions(
-            includeSDKSimulator: showSDKSimulator,
-            materializePublicLane: true
-        )
+        RoadmapBuildOptions(includeSDKSimulator: showSDKSimulator)
     }
 
     private var selectedRelease: FirmwareRelease? {
@@ -68,24 +65,7 @@ struct ContentView: View {
     }
 
     private var activeRoadmapNodes: [RoadmapNode] {
-        (activeGraph?.nodes ?? []).sorted { lhs, rhs in
-            switch (lhs.releasedAt, rhs.releasedAt) {
-            case let (left?, right?) where left != right:
-                return left > right
-            case (_?, nil):
-                return true
-            case (nil, _?):
-                return false
-            default:
-                if lhs.version != rhs.version {
-                    return lhs.version.localizedStandardCompare(rhs.version) == .orderedDescending
-                }
-                if lhs.lane != rhs.lane {
-                    return lhs.lane.rawValue < rhs.lane.rawValue
-                }
-                return lhs.build.localizedStandardCompare(rhs.build) == .orderedDescending
-            }
-        }
+        (activeGraph?.nodes ?? []).sorted(by: RoadmapSeriesBuilder.nodeSortNewestFirst)
     }
 
     private let platformChoices = [
@@ -116,7 +96,6 @@ struct ContentView: View {
         }
         .onAppear {
             rebuildAllCaches()
-            Task { await fetchPublicBetaRSS() }
             scheduleAutomaticCatalogSyncIfNeeded()
         }
         .onChange(of: allReleases.count) { _, _ in rebuildAllCaches() }
@@ -148,7 +127,13 @@ struct ContentView: View {
             sidebarCollapsed: $sidebarCollapsed,
             seriesKey: activeSeriesKey,
             focusRequest: roadmapFocusRequest,
-            onSelectNode: focusRoadmapNode
+            onSelectNode: focusRoadmapNode,
+            onTapBackground: {
+                // Tap on empty canvas closes the detail panel and clears focus.
+                selection = nil
+                focusedRoadmapNodeID = nil
+                roadmapFocusRequest = nil
+            }
         )
         .ignoresSafeArea()
     }
@@ -172,7 +157,10 @@ struct ContentView: View {
             HStack {
                 Spacer()
                 FloatingDetailPanel(release: release, roadmapNode: selectedRoadmapNode) {
+                    // Closing the detail panel also clears focus (restores 100% zoom).
                     selection = nil
+                    focusedRoadmapNodeID = nil
+                    roadmapFocusRequest = nil
                 }
                 .padding(GlassChrome.panelPadding)
             }
@@ -257,7 +245,6 @@ struct ContentView: View {
                 focusedNodeID: focusedRoadmapNodeID,
                 searchText: $roadmapSearchText,
                 showSDKSimulator: $showSDKSimulator,
-                publicBetaStatus: publicBetaStatusLine,
                 localCount: allReleases.count,
                 currentCount: currentCount,
                 snapshotMessage: snapshots.first?.lastMessage,
@@ -292,20 +279,11 @@ struct ContentView: View {
 
     // MARK: - Cache / data
 
-    private var publicBetaStatusLine: String {
-        let n = PublicBetaIndex.shared.recordCount
-        let sources = PublicBetaIndex.shared.lastSources
-        if sources.isEmpty {
-            return "公测索引 \(n)（seed）"
-        }
-        return "公测索引 \(n) · \(sources.joined(separator: "+"))"
-    }
-
     private func rebuildAllCaches() {
         let opts = buildOptions
-        let releases = Array(allReleases)
+        let summaries = allReleases.map(ReleaseSummary.init)
         let list = RoadmapSeriesBuilder.listSeries(
-            from: releases,
+            from: summaries,
             osFilter: roadmapOS,
             options: opts
         )
@@ -316,7 +294,11 @@ struct ContentView: View {
 
         var next: [String: RoadmapSeriesGraph] = [:]
         if let key = selectedSeriesKey ?? list.first?.key,
-           let graph = buildGraph(for: key, options: opts, releases: releases)
+           let graph = RoadmapSeriesBuilder.buildGraph(
+               from: summaries,
+               seriesKey: key,
+               options: opts
+           )
         {
             next[key] = graph
         }
@@ -324,29 +306,43 @@ struct ContentView: View {
 
         let warm = list.prefix(5).map(\.key).filter { next[$0] == nil }
         guard !warm.isEmpty else { return }
-        Task(priority: .utility) { @MainActor in
-            var map = graphCache
-            for key in warm {
-                if let graph = buildGraph(for: key, options: opts, releases: releases) {
-                    map[key] = graph
-                }
-            }
-            graphCache = map
+        Task(priority: .utility) {
+            // Runs on a background executor; only the cache merge hops back to MainActor.
+            let built = await Self.buildGraphs(
+                keys: warm,
+                summaries: summaries,
+                options: opts
+            )
+            graphCache.merge(built) { current, _ in current }
         }
     }
 
-    private func buildGraph(
-        for key: String,
-        options: RoadmapBuildOptions? = nil,
-        releases: [FirmwareRelease]? = nil
-    ) -> RoadmapSeriesGraph? {
-        let opts = options ?? buildOptions
-        let source = releases ?? Array(allReleases)
-        return RoadmapSeriesBuilder.buildGraph(
-            from: source,
+    /// Off-main graph warm-up. `@concurrent` forces the concurrent executor even though
+    /// the project defaults to MainActor isolation.
+    @concurrent
+    private static func buildGraphs(
+        keys: [String],
+        summaries: [ReleaseSummary],
+        options: RoadmapBuildOptions
+    ) async -> [String: RoadmapSeriesGraph] {
+        var built: [String: RoadmapSeriesGraph] = [:]
+        for key in keys {
+            if let graph = RoadmapSeriesBuilder.buildGraph(
+                from: summaries,
+                seriesKey: key,
+                options: options
+            ) {
+                built[key] = graph
+            }
+        }
+        return built
+    }
+
+    private func buildGraph(for key: String) -> RoadmapSeriesGraph? {
+        RoadmapSeriesBuilder.buildGraph(
+            from: allReleases.map(ReleaseSummary.init),
             seriesKey: key,
-            options: opts,
-            publicBetas: PublicBetaIndex.shared.snapshot()
+            options: buildOptions
         )
     }
 
@@ -393,18 +389,6 @@ struct ContentView: View {
         }
     }
 
-    private func fetchPublicBetaRSS() async {
-        do {
-            let records = try await DevRSSClient.shared.fetchPublicBetaRecords()
-            await MainActor.run {
-                PublicBetaIndex.shared.replaceLive(records: records)
-                rebuildAllCaches()
-            }
-        } catch {
-            // non-fatal
-        }
-    }
-
     private var refreshBanner: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(progress.phase.isEmpty ? "正在刷新…" : progress.phase)
@@ -433,11 +417,13 @@ struct ContentView: View {
                 progress = p
             }
             rebuildAllCaches()
+            let message = report.message
             bannerIsError = false
-            bannerMessage = report.message
+            bannerMessage = message
             Task {
                 try? await Task.sleep(for: .seconds(6))
-                if !bannerIsError { bannerMessage = nil }
+                // Only auto-dismiss our own banner; a newer message stays visible.
+                if bannerMessage == message { bannerMessage = nil }
             }
         } catch {
             bannerIsError = true

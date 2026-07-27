@@ -6,9 +6,26 @@
 import CoreGraphics
 import Foundation
 
+// MARK: - Input snapshot
+
+/// Sendable value snapshot of a `FirmwareRelease` so graph building can run off the
+/// main actor (SwiftData models are main-actor bound).
+nonisolated struct ReleaseSummary: Sendable, Hashable {
+    let id: String
+    let osStr: String
+    let version: String
+    let build: String
+    let displayBuild: String
+    let channel: ReleaseChannel
+    let releasedAt: Date?
+    let isCurrent: Bool
+    let seriesMajor: Int?
+    let seriesKey: String?
+}
+
 // MARK: - Graph model
 
-struct RoadmapSeriesInfo: Identifiable, Hashable, Sendable {
+nonisolated struct RoadmapSeriesInfo: Identifiable, Hashable, Sendable {
     var id: String { key }
     let key: String
     let osStr: String
@@ -20,7 +37,7 @@ struct RoadmapSeriesInfo: Identifiable, Hashable, Sendable {
     }
 }
 
-struct RoadmapNode: Identifiable, Hashable {
+nonisolated struct RoadmapNode: Identifiable, Hashable, Sendable {
     let id: String
     let releaseID: String
     let lane: RoadmapLane
@@ -29,11 +46,9 @@ struct RoadmapNode: Identifiable, Hashable {
     let releasedAt: Date?
     let isCurrent: Bool
     let channel: ReleaseChannel
-    /// True when this is a synthetic public-lane copy of a beta release.
-    let isVirtualPublic: Bool
 }
 
-struct RoadmapEdge: Identifiable, Hashable {
+nonisolated struct RoadmapEdge: Identifiable, Hashable, Sendable {
     var id: String { "\(fromID)->\(toID):\(kind.rawValue)" }
     let fromID: String
     let toID: String
@@ -45,7 +60,7 @@ struct RoadmapEdge: Identifiable, Hashable {
     }
 }
 
-struct RoadmapSeriesGraph {
+nonisolated struct RoadmapSeriesGraph: Equatable, Sendable {
     let info: RoadmapSeriesInfo
     let nodes: [RoadmapNode]
     let edges: [RoadmapEdge]
@@ -56,7 +71,7 @@ nonisolated struct RoadmapFocusRequest: Equatable, Sendable {
     let sequence: Int
 }
 
-struct RoadmapLayoutMetrics {
+nonisolated struct RoadmapLayoutMetrics {
     var cardWidth: CGFloat = 112
     var cardHeight: CGFloat = 50
     var laneHeight: CGFloat = 110
@@ -78,13 +93,13 @@ struct RoadmapLayoutMetrics {
     }
 }
 
-struct RoadmapNodeFrame: Identifiable {
+nonisolated struct RoadmapNodeFrame: Identifiable {
     var id: String { node.id }
     let node: RoadmapNode
     let frame: CGRect
 }
 
-struct RoadmapEdgePath: Identifiable {
+nonisolated struct RoadmapEdgePath: Identifiable {
     var id: String { edge.id }
     let edge: RoadmapEdge
     let start: CGPoint
@@ -93,7 +108,7 @@ struct RoadmapEdgePath: Identifiable {
     var via: [CGPoint] = []
 }
 
-struct RoadmapLaidOutSeries {
+nonisolated struct RoadmapLaidOutSeries {
     let graph: RoadmapSeriesGraph
     let metrics: RoadmapLayoutMetrics
     let nodeFrames: [RoadmapNodeFrame]
@@ -104,15 +119,13 @@ struct RoadmapLaidOutSeries {
 
 nonisolated struct RoadmapBuildOptions: Sendable {
     var includeSDKSimulator: Bool = false
-    /// When true, duplicate beta releases onto public lane if PublicBetaIndex matches.
-    var materializePublicLane: Bool = true
 }
 
 // MARK: - Builder
 
-enum RoadmapSeriesBuilder {
+nonisolated enum RoadmapSeriesBuilder {
     static func listSeries(
-        from releases: [FirmwareRelease],
+        from releases: [ReleaseSummary],
         osFilter: String?,
         options: RoadmapBuildOptions = RoadmapBuildOptions()
     ) -> [RoadmapSeriesInfo] {
@@ -143,21 +156,15 @@ enum RoadmapSeriesBuilder {
         }
     }
 
-    @MainActor
     static func buildGraph(
-        from releases: [FirmwareRelease],
+        from releases: [ReleaseSummary],
         seriesKey: String,
-        options: RoadmapBuildOptions = RoadmapBuildOptions(),
-        publicBetas: PublicBetaSnapshot = .empty
+        options: RoadmapBuildOptions = RoadmapBuildOptions()
     ) -> RoadmapSeriesGraph? {
         guard let parsed = SeriesIdentity.parseKey(seriesKey) else { return nil }
 
         var nodes: [RoadmapNode] = []
         nodes.reserveCapacity(96)
-
-        // Device betas are retained in the developer lane. Confirmed public releases become
-        // separate nodes with their own version label and publication date.
-        var deviceBetas: [FirmwareRelease] = []
 
         for release in releases {
             let major = release.seriesMajor ?? SeriesIdentity.major(from: release.version)
@@ -166,76 +173,19 @@ enum RoadmapSeriesBuilder {
             guard key == seriesKey else { continue }
             if !options.includeSDKSimulator, isSDKOrSimulator(release) { continue }
 
-            // Primary placement
-            if let lane = RoadmapLane.from(
-                channel: release.channel,
-                version: release.version,
-                forcePublic: false
-            ) {
-                // Real "public beta" strings → public lane only; ordinary betas → dev.
-                let primaryLane: RoadmapLane = {
-                    if looksPublicVersion(release.version) || release.channel == .publicBeta {
-                        return .publicBeta
-                    }
-                    if release.channel == .beta { return .devBeta }
-                    return lane
-                }()
-
-                nodes.append(
-                    RoadmapNode(
-                        id: release.id,
-                        releaseID: release.id,
-                        lane: primaryLane,
-                        version: release.version,
-                        build: release.displayBuild,
-                        releasedAt: release.releasedAt,
-                        isCurrent: release.isCurrent,
-                        channel: release.channel,
-                        isVirtualPublic: false
-                    )
+            guard let lane = RoadmapLane.from(channel: release.channel) else { continue }
+            nodes.append(
+                RoadmapNode(
+                    id: release.id,
+                    releaseID: release.id,
+                    lane: lane,
+                    version: release.version,
+                    build: release.displayBuild,
+                    releasedAt: release.releasedAt,
+                    isCurrent: release.isCurrent,
+                    channel: release.channel
                 )
-
-                if primaryLane == .devBeta {
-                    deviceBetas.append(release)
-                }
-            }
-        }
-
-        // Public Beta only when a checked seed or a live exact-build record confirms it.
-        if options.materializePublicLane {
-            let sortedBetas = deviceBetas.sorted { a, b in
-                switch (a.releasedAt, b.releasedAt) {
-                case let (ad?, bd?): return ad < bd
-                case (_?, nil): return true
-                case (nil, _?): return false
-                default: return a.version < b.version
-                }
-            }
-
-            for release in sortedBetas {
-                let record =
-                    publicBetas.record(osStr: release.osStr, build: release.build)
-                    ?? publicBetas.record(osStr: release.osStr, build: release.displayBuild)
-                guard let record else { continue }
-                let publicID = "\(release.id)#public"
-                guard !nodes.contains(where: { $0.id == publicID }) else { continue }
-                guard nodes.contains(where: { $0.releaseID == release.id && $0.lane == .devBeta })
-                else { continue }
-
-                nodes.append(
-                    RoadmapNode(
-                        id: publicID,
-                        releaseID: release.id,
-                        lane: .publicBeta,
-                        version: record.displayVersion,
-                        build: record.build,
-                        releasedAt: record.releasedAt ?? release.releasedAt,
-                        isCurrent: false,
-                        channel: .publicBeta,
-                        isVirtualPublic: true
-                    )
-                )
-            }
+            )
         }
 
         var seenIDs = Set<String>()
@@ -260,22 +210,9 @@ enum RoadmapSeriesBuilder {
             }
         }
 
-        // Same build: Developer Beta -> confirmed Public Beta.
-        let byRelease = Dictionary(grouping: nodes, by: \.releaseID)
-        for (_, group) in byRelease {
-            if let dev = group.first(where: { $0.lane == .devBeta }),
-               let pub = group.first(where: { $0.lane == .publicBeta })
-            {
-                edges.append(
-                    RoadmapEdge(fromID: dev.id, toID: pub.id, kind: .branch)
-                )
-            }
-        }
-
-        // Per marketing train (26.0, 26.1, ...), merge the final Public/Developer Beta into
+        // Per marketing train (26.0, 26.1, ...), merge the final Developer Beta into
         // the first RC, or directly into the first release when no RC exists.
         let releaseNodes = nodes.filter { $0.lane == .release }.sorted(by: nodeSort)
-        let publicBetas = nodes.filter { $0.lane == .publicBeta }.sorted(by: nodeSort)
         let devBetas = nodes.filter { $0.lane == .devBeta }.sorted(by: nodeSort)
 
         let formalByTrack = Dictionary(grouping: releaseNodes) { marketingTrack($0.version) }
@@ -286,13 +223,10 @@ enum RoadmapSeriesBuilder {
                   let entryDate = entry.releasedAt
             else { continue }
 
-            let priorPublic = publicBetas.last {
-                marketingTrack($0.version) == track && ($0.releasedAt ?? .distantPast) <= entryDate
-            }
             let priorDev = devBetas.last {
                 marketingTrack($0.version) == track && ($0.releasedAt ?? .distantPast) <= entryDate
             }
-            if let prior = priorPublic ?? priorDev {
+            if let prior = priorDev {
                 edges.append(RoadmapEdge(fromID: prior.id, toID: entry.id, kind: .branch))
             }
         }
@@ -514,7 +448,7 @@ enum RoadmapSeriesBuilder {
 
     // MARK: - Helpers
 
-    static func isSDKOrSimulator(_ release: FirmwareRelease) -> Bool {
+    static func isSDKOrSimulator(_ release: ReleaseSummary) -> Bool {
         isSDKOrSimulator(version: release.version, build: release.displayBuild)
     }
 
@@ -526,11 +460,6 @@ enum RoadmapSeriesBuilder {
         if build.lowercased().contains("-sdk") { return true }
         if version.localizedCaseInsensitiveContains("SDK") { return true }
         return false
-    }
-
-    private static func looksPublicVersion(_ version: String) -> Bool {
-        let lower = version.lowercased()
-        return lower.contains("public beta") || lower.contains("publicbeta") || lower.contains("公测")
     }
 
     private static func versionNumber(_ version: String) -> String? {
@@ -555,7 +484,8 @@ enum RoadmapSeriesBuilder {
         metrics.horizontalPadding + CGFloat(date.timeIntervalSince(minDate) / 86_400) * pureScale
     }
 
-    private static func nodeSort(_ a: RoadmapNode, _ b: RoadmapNode) -> Bool {
+    /// Canvas order: oldest → newest; undated nodes sink to the end.
+    static func nodeSort(_ a: RoadmapNode, _ b: RoadmapNode) -> Bool {
         switch (a.releasedAt, b.releasedAt) {
         case let (ad?, bd?):
             if ad != bd { return ad < bd }
@@ -570,5 +500,25 @@ enum RoadmapSeriesBuilder {
             return a.version.localizedStandardCompare(b.version) == .orderedAscending
         }
         return a.build.localizedStandardCompare(b.build) == .orderedAscending
+    }
+
+    /// Sidebar order: newest → oldest; undated nodes still sink to the end.
+    static func nodeSortNewestFirst(_ a: RoadmapNode, _ b: RoadmapNode) -> Bool {
+        switch (a.releasedAt, b.releasedAt) {
+        case let (ad?, bd?) where ad != bd:
+            return ad > bd
+        case (_?, nil):
+            return true
+        case (nil, _?):
+            return false
+        default:
+            if a.version != b.version {
+                return a.version.localizedStandardCompare(b.version) == .orderedDescending
+            }
+            if a.lane != b.lane {
+                return a.lane < b.lane
+            }
+            return a.build.localizedStandardCompare(b.build) == .orderedDescending
+        }
     }
 }

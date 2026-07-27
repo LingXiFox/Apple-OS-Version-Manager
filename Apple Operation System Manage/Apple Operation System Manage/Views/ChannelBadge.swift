@@ -18,25 +18,3 @@ struct ChannelBadge: View {
             .accessibilityLabel(channel.displayName)
     }
 }
-
-struct SignedBadge: View {
-    let status: SignedStatus
-    let deviceCount: Int
-
-    var body: some View {
-        let text: String = {
-            switch status {
-            case .signed:
-                return deviceCount > 0 ? "已签名 · \(deviceCount) 设备" : "已签名"
-            case .unsigned:
-                return "未签名"
-            case .unknown:
-                return "签名未知"
-            }
-        }()
-
-        Text(text)
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-    }
-}

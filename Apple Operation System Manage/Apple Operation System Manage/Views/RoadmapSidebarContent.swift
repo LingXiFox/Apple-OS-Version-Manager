@@ -14,12 +14,14 @@ struct RoadmapSidebarContent: View {
     let focusedNodeID: String?
     @Binding var searchText: String
     @Binding var showSDKSimulator: Bool
-    let publicBetaStatus: String
     let localCount: Int
     let currentCount: Int
     let snapshotMessage: String?
     let onSelectSeries: (String) -> Void
     let onSelectNode: (RoadmapNode) -> Void
+
+    /// Lane filter for the node directory (nil = all lanes).
+    @State private var laneFilter: RoadmapLane?
 
     private let platformColumns = [
         GridItem(.flexible(), spacing: 6),
@@ -31,9 +33,13 @@ struct RoadmapSidebarContent: View {
     }
 
     private var filteredNodes: [RoadmapNode] {
+        var result = nodes
+        if let laneFilter {
+            result = result.filter { $0.lane == laneFilter }
+        }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return nodes }
-        return nodes.filter {
+        guard !query.isEmpty else { return result }
+        return result.filter {
             $0.version.localizedCaseInsensitiveContains(query)
                 || $0.build.localizedCaseInsensitiveContains(query)
                 || $0.lane.displayName.localizedCaseInsensitiveContains(query)
@@ -164,6 +170,16 @@ struct RoadmapSidebarContent: View {
                     .foregroundStyle(.tertiary)
             }
 
+            // Plain SwiftUI chips: an AppKit segmented control here forces the glass
+            // layer to re-snapshot on every click (sidebar flicker + the rounded-border
+            // text field momentarily rendering a black backdrop).
+            HStack(spacing: 6) {
+                laneFilterChip(nil, label: "全部")
+                ForEach(RoadmapLane.allCases) { lane in
+                    laneFilterChip(lane, label: laneFilterLabel(lane))
+                }
+            }
+
             if filteredNodes.isEmpty {
                 Text(nodes.isEmpty ? "当前大版本没有节点" : "没有匹配项")
                     .font(.caption)
@@ -234,11 +250,6 @@ struct RoadmapSidebarContent: View {
             }
             .font(.caption)
 
-            Text(publicBetaStatus)
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .lineLimit(2)
-
             if let snapshotMessage {
                 Text(snapshotMessage)
                     .font(.caption2)
@@ -246,6 +257,39 @@ struct RoadmapSidebarContent: View {
                     .lineLimit(2)
             }
         }
+    }
+
+    private func laneFilterLabel(_ lane: RoadmapLane) -> String {
+        switch lane {
+        case .devBeta: return "Beta"
+        case .release: return "正式"
+        case .security: return "安全"
+        }
+    }
+
+    private func laneFilterChip(_ lane: RoadmapLane?, label: String) -> some View {
+        let selected = laneFilter == lane
+        let tint = lane?.tint ?? Color.accentColor
+        return Button {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                laneFilter = lane
+            }
+        } label: {
+            Text(label)
+                .font(.caption2.weight(selected ? .semibold : .regular))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 5)
+        }
+        .buttonStyle(
+            GlassButtonStyle(
+                selected ? .regular.tint(tint.opacity(0.32)) : .regular
+            )
+        )
+        .controlSize(.small)
     }
 
     private func platformLabel(_ key: String) -> String {

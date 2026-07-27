@@ -61,19 +61,7 @@ actor IPSWMeClient {
 
     private let baseURL = URL(string: "https://api.ipsw.me/v4")!
     private let session: URLSession
-    private let userAgent = "AppleOSVersionManager/0.1 (macOS; info-display)"
-
-    private let isoFractional: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-
-    private let iso: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime]
-        return f
-    }()
+    private let userAgent = AppHTTP.userAgent
 
     /// `iOS 26.5.2 (23F84)` — skip OTA / audio noise.
     private let namePattern = try! NSRegularExpression(
@@ -161,7 +149,7 @@ actor IPSWMeClient {
     }
 
     private func parseISO(_ raw: String) -> Date? {
-        isoFractional.date(from: raw) ?? iso.date(from: raw)
+        Formatters.parseISO8601(raw)
     }
 
     private func parseName(_ name: String) -> (os: String, version: String, build: String)? {

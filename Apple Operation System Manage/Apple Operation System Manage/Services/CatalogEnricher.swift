@@ -10,25 +10,21 @@ struct EnrichmentReport: Sendable {
     var ipswmeDateHits: Int
     var ipswmeSignedHits: Int
     var gdmfCurrentHits: Int
-    var publicBetaHits: Int
     var message: String
 }
 
-/// Post-AppleDB enrichment: ipsw.me timestamps/signed + GDMF + Developer RSS public betas.
+/// Post-AppleDB enrichment: ipsw.me timestamps/signed + GDMF current marks.
 @MainActor
 final class CatalogEnricher {
     private let ipswMe: IPSWMeClient
     private let gdmf: GDMFClient
-    private let devRSS: DevRSSClient
 
     init(
         ipswMe: IPSWMeClient = .shared,
-        gdmf: GDMFClient = .shared,
-        devRSS: DevRSSClient = .shared
+        gdmf: GDMFClient = .shared
     ) {
         self.ipswMe = ipswMe
         self.gdmf = gdmf
-        self.devRSS = devRSS
     }
 
     func enrich(
@@ -38,7 +34,6 @@ final class CatalogEnricher {
         var dateHits = 0
         var signedHits = 0
         var gdmfHits = 0
-        var publicBetaHits = 0
 
         // Index local releases by (os, build) for O(1) merge.
         let all = try modelContext.fetch(FetchDescriptor<FirmwareRelease>())
@@ -192,41 +187,12 @@ final class CatalogEnricher {
         }
         try modelContext.save()
 
-        // --- Developer RSS Public Beta builds ---
-        progress(
-            IngestProgress(phase: "解析 Developer RSS 公测…", fraction: 0.97, recordsImported: all.count)
-        )
-        do {
-            let records = try await devRSS.fetchPublicBetaRecords()
-            PublicBetaIndex.shared.replaceLive(records: records)
-            publicBetaHits = records.count
-            // Promote channel when we can match a beta row
-            for record in records {
-                let key = "\(record.osStr)|\(record.build)"
-                if let matches = byOSBuild[key] {
-                    for release in matches where release.channel == .beta {
-                        appendSourceTag(release, "public-beta")
-                    }
-                }
-            }
-            try modelContext.save()
-        } catch {
-            progress(
-                IngestProgress(
-                    phase: "公测 RSS 跳过：\(error.localizedDescription)",
-                    fraction: 0.98,
-                    recordsImported: all.count
-                )
-            )
-        }
-
         let message =
-            "增强：时间 \(dateHits) · 签名 \(signedHits) · 当前可用 \(gdmfHits) · 公测RSS \(publicBetaHits)"
+            "增强：时间 \(dateHits) · 签名 \(signedHits) · 当前可用 \(gdmfHits)"
         return EnrichmentReport(
             ipswmeDateHits: dateHits,
             ipswmeSignedHits: signedHits,
             gdmfCurrentHits: gdmfHits,
-            publicBetaHits: publicBetaHits,
             message: message
         )
     }

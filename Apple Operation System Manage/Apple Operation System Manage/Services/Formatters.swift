@@ -5,7 +5,7 @@
 
 import Foundation
 
-enum Formatters {
+nonisolated enum Formatters {
     static let day: DateFormatter = {
         let f = DateFormatter()
         f.dateStyle = .medium
@@ -57,9 +57,32 @@ enum Formatters {
         isoFractional.date(from: raw) ?? iso.date(from: raw)
     }
 
-    static func yearMonthLabel(_ date: Date) -> String {
+    /// Shared `yyyy-MM-dd` (UTC, POSIX) parser used by ingest / seed / RSS paths.
+    /// DateFormatter is documented thread-safe on modern macOS.
+    private static let utcDay: DateFormatter = {
         let f = DateFormatter()
-        f.dateFormat = "yyyy年M月"
-        return f.string(from: date)
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    /// Parses a leading `yyyy-MM-dd` day stamp (ignores anything after the date).
+    static func parseUTCDay(_ raw: String?) -> Date? {
+        guard let raw, !raw.isEmpty else { return nil }
+        return utcDay.date(from: String(raw.prefix(10)))
     }
+
+    /// Canvas time-axis tick label.
+    static let axisDay: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy/M/d"
+        return f
+    }()
+}
+
+/// Shared HTTP constants for all outbound catalog clients.
+nonisolated enum AppHTTP {
+    static let userAgent = "AppleOSVersionManager/1.0 (macOS; info-display)"
 }

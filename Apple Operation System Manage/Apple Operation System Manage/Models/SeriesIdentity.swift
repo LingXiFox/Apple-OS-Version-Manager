@@ -7,7 +7,7 @@ import Foundation
 import SwiftUI
 
 /// Marketing major series, e.g. iOS 26 → major 26, key "iOS/26".
-enum SeriesIdentity {
+nonisolated enum SeriesIdentity {
     /// Extract marketing major from AppleDB-style version strings.
     static func major(from version: String) -> Int? {
         let trimmed = version.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -62,18 +62,17 @@ enum SeriesIdentity {
 }
 
 /// Vertical lanes inside one series roadmap (matches product reference).
-enum RoadmapLane: Int, CaseIterable, Identifiable, Sendable, Comparable {
+/// Public Beta rows share builds with developer betas and live in the dev lane.
+nonisolated enum RoadmapLane: Int, CaseIterable, Identifiable, Sendable, Comparable {
     case devBeta = 0
-    case publicBeta = 1
-    case release = 2
-    case security = 3
+    case release = 1
+    case security = 2
 
     var id: Int { rawValue }
 
     var displayName: String {
         switch self {
         case .devBeta: return "开发者测试版"
-        case .publicBeta: return "公测版"
         case .release: return "正式版"
         case .security: return "后台安全补丁"
         }
@@ -82,7 +81,6 @@ enum RoadmapLane: Int, CaseIterable, Identifiable, Sendable, Comparable {
     var tint: Color {
         switch self {
         case .devBeta: return .orange
-        case .publicBeta: return Color.orange.opacity(0.85)
         case .release: return .accentColor
         case .security: return .teal
         }
@@ -93,24 +91,10 @@ enum RoadmapLane: Int, CaseIterable, Identifiable, Sendable, Comparable {
     }
 
     /// Map release channel → lane.
-    /// - Parameter forcePublic: when true (RSS hit / explicit), prefer public lane for betas.
-    static func from(
-        channel: ReleaseChannel,
-        version: String,
-        forcePublic: Bool = false
-    ) -> RoadmapLane? {
-        let lower = version.lowercased()
-        let looksPublic =
-            forcePublic
-            || lower.contains("public beta")
-            || lower.contains("publicbeta")
-            || lower.contains("公测")
-
+    static func from(channel: ReleaseChannel) -> RoadmapLane? {
         switch channel {
-        case .publicBeta:
-            return .publicBeta
-        case .beta:
-            return looksPublic ? .publicBeta : .devBeta
+        case .beta, .publicBeta:
+            return .devBeta
         case .rc, .release:
             return .release
         case .bsi, .rsr:

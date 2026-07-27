@@ -198,16 +198,7 @@ actor AppleDBClient {
 
     private let baseURL = URL(string: "https://api.appledb.dev")!
     private let session: URLSession
-    private let userAgent = "AppleOSVersionManager/0.1 (macOS; info-display)"
-
-    private let dayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(secondsFromGMT: 0)
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
+    private let userAgent = AppHTTP.userAgent
 
     init(session: URLSession? = nil) {
         if let session {
@@ -310,16 +301,5 @@ actor AppleDBClient {
             throw AppleDBClientError.allRecordsFailed(failed)
         }
         return AppleDBDumpDecodeResult(firmwares: firmwares, decodeFailures: failed)
-    }
-
-    nonisolated func parseReleasedDate(_ raw: String?) -> Date? {
-        guard let raw, !raw.isEmpty else { return nil }
-        let day = String(raw.prefix(10))
-        return dayFormatter.date(from: day)
-    }
-
-    nonisolated func makeReleaseID(osStr: String, uniqueBuild: String?, build: String) -> String {
-        let keyBuild = (uniqueBuild?.isEmpty == false) ? uniqueBuild! : build
-        return "\(osStr)|\(keyBuild)"
     }
 }

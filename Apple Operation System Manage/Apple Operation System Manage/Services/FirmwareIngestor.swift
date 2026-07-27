@@ -59,14 +59,6 @@ final class FirmwareIngestor {
         self.allowedOS = allowedOS
     }
 
-    /// Back-compat name used by ContentView.
-    func ingestPhase1(
-        modelContext: ModelContext,
-        progress: @escaping @MainActor (IngestProgress) -> Void
-    ) async throws -> IngestReport {
-        try await ingestCatalog(modelContext: modelContext, progress: progress)
-    }
-
     func ingestCatalog(
         modelContext: ModelContext,
         progress: @escaping @MainActor (IngestProgress) -> Void
@@ -82,13 +74,17 @@ final class FirmwareIngestor {
 
         let existing = try modelContext.fetch(FetchDescriptor<FirmwareRelease>())
 
-        // AppleDB OS slices (iOS dump includes iPadOS; audio may live under other names).
+        // AppleDB OS slices (iOS dump includes iPadOS; audio lives under legacy names:
+        // "HomePod Software" → audioOS, "AirPods/Bluetooth Headset Firmware" → AirPods).
         let slices: [(path: String, label: String)] = [
             ("iOS", "iOS / iPadOS"),
             ("macOS", "macOS"),
             ("watchOS", "watchOS"),
             ("tvOS", "tvOS"),
             ("visionOS", "visionOS"),
+            ("HomePod Software", "audioOS / HomePod"),
+            ("AirPods Firmware", "AirPods"),
+            ("Bluetooth Headset Firmware", "AirPods（历史）"),
         ]
 
         // Download every slice with conditional validators. A failed source request leaves the
@@ -166,6 +162,7 @@ final class FirmwareIngestor {
             merge = try mergeIncrementally(
                 staged,
                 changedSlices: changedSlices,
+                existing: existing,
                 in: modelContext
             )
         }
@@ -232,8 +229,12 @@ final class FirmwareIngestor {
         )
         if channel == .internalBuild { return nil }
 
-        let id = "\(osStr)|\((unique?.isEmpty == false) ? unique! : build)"
-        let releasedAt = parseDay(dto.released)
+        let idBuild: String = {
+            if let unique, !unique.isEmpty { return unique }
+            return build
+        }()
+        let id = "\(osStr)|\(idBuild)"
+        let releasedAt = Formatters.parseUTCDay(dto.released)
         let signed = mapSigned(dto.signed)
 
         let major = SeriesIdentity.major(from: version)
@@ -277,6 +278,8 @@ final class FirmwareIngestor {
     private func mapAssets(_ sources: [AppleDBSourceDTO]) -> [FirmwareAsset] {
         var result: [FirmwareAsset] = []
         result.reserveCapacity(min(sources.count, 32))
+        var otaCount = 0
+        var ipswCount = 0
 
         for source in sources {
             let type = AssetType(rawValue: (source.type ?? "other").lowercased()) ?? .other
@@ -284,11 +287,15 @@ final class FirmwareIngestor {
             guard let urlString = link?.url, !urlString.isEmpty else { continue }
 
             // Cap assets per release for info-display (avoid thousands of OTA rows).
-            if type == .ota, result.filter({ $0.assetType == .ota }).count >= 3 {
-                continue
-            }
-            if type == .ipsw, result.filter({ $0.assetType == .ipsw }).count >= 8 {
-                continue
+            switch type {
+            case .ota:
+                guard otaCount < 3 else { continue }
+                otaCount += 1
+            case .ipsw:
+                guard ipswCount < 8 else { continue }
+                ipswCount += 1
+            default:
+                break
             }
 
             result.append(
@@ -314,17 +321,6 @@ final class FirmwareIngestor {
         return links.first(where: { $0.url != nil })
     }
 
-    private func parseDay(_ raw: String?) -> Date? {
-        guard let raw, !raw.isEmpty else { return nil }
-        let day = String(raw.prefix(10))
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(secondsFromGMT: 0)
-        f.dateFormat = "yyyy-MM-dd"
-        return f.date(from: day)
-    }
-
     private struct MergeStats {
         var inserted = 0
         var updated = 0
@@ -334,6 +330,7 @@ final class FirmwareIngestor {
     private func mergeIncrementally(
         _ staged: [MappedRelease],
         changedSlices: Set<String>,
+        existing: [FirmwareRelease],
         in context: ModelContext
     ) throws -> MergeStats {
         var incomingByID: [String: MappedRelease] = [:]
@@ -341,14 +338,13 @@ final class FirmwareIngestor {
             incomingByID[mapped.release.id] = mapped
         }
 
-        var incomingIDsBySlice: [String: Set<String>] = [:]
+        // Group incoming IDs by normalized osStr: several physical slices can feed one
+        // platform (e.g. two AirPods dumps), so removal must be judged per platform.
+        var incomingIDsByOS: [String: Set<String>] = [:]
         for mapped in incomingByID.values {
-            if let slice = sourceSlice(for: mapped.release.osStr) {
-                incomingIDsBySlice[slice, default: []].insert(mapped.release.id)
-            }
+            incomingIDsByOS[mapped.release.osStr, default: []].insert(mapped.release.id)
         }
 
-        let existing = try context.fetch(FetchDescriptor<FirmwareRelease>())
         var existingByID: [String: FirmwareRelease] = [:]
         existingByID.reserveCapacity(existing.count)
         for release in existing {
@@ -367,9 +363,11 @@ final class FirmwareIngestor {
         }
 
         for release in existing {
-            guard let slice = sourceSlice(for: release.osStr), changedSlices.contains(slice)
-            else { continue }
-            let incomingIDs = incomingIDsBySlice[slice, default: []]
+            // Delete only when EVERY slice feeding this platform re-downloaded; otherwise a
+            // 304 slice would look empty and its releases would be removed by mistake.
+            let feeding = sourceSlices(for: release.osStr)
+            guard !feeding.isEmpty, feeding.allSatisfy(changedSlices.contains) else { continue }
+            let incomingIDs = incomingIDsByOS[release.osStr, default: []]
             if !incomingIDs.contains(release.id) {
                 context.delete(release)
                 stats.removed += 1
@@ -428,19 +426,22 @@ final class FirmwareIngestor {
         }
     }
 
-    private func sourceSlice(for osStr: String) -> String? {
+    /// Physical AppleDB slices that feed a normalized platform.
+    private func sourceSlices(for osStr: String) -> [String] {
         switch osStr {
-        case "iOS", "iPadOS": return "iOS"
-        case "macOS": return "macOS"
-        case "watchOS": return "watchOS"
-        case "tvOS": return "tvOS"
-        case "visionOS": return "visionOS"
-        default: return nil
+        case "iOS", "iPadOS": return ["iOS"]
+        case "macOS": return ["macOS"]
+        case "watchOS": return ["watchOS"]
+        case "tvOS": return ["tvOS"]
+        case "visionOS": return ["visionOS"]
+        case "audioOS": return ["HomePod Software"]
+        case "AirPods": return ["AirPods Firmware", "Bluetooth Headset Firmware"]
+        default: return []
         }
     }
 
     private func releaseBelongs(to slice: String, osStr: String) -> Bool {
-        sourceSlice(for: osStr) == slice
+        sourceSlices(for: osStr).contains(slice)
     }
 
     private func upsertSnapshot(
